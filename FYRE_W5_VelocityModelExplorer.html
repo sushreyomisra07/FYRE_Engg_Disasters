@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FYRE — Velocity Model Explorer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#f1f5f9;color:#1e293b;line-height:1.5}
+.app{max-width:1120px;margin:0 auto;padding:1.5rem}
+/* ── header ── */
+header{background:linear-gradient(135deg,#1e3a5f,#2563eb);color:#fff;padding:1.5rem 2rem;border-radius:12px;margin-bottom:1.5rem}
+header h1{font-size:1.5rem;margin-bottom:.25rem}
+header p{opacity:.85;font-size:.9rem}
+/* ── progress steps ── */
+.steps{display:flex;margin-bottom:1.5rem;border-radius:8px;overflow:hidden;border:1px solid #cbd5e1}
+.step-pill{flex:1;padding:.55rem .5rem;background:#e2e8f0;color:#64748b;text-align:center;font-size:.75rem;font-weight:600;border-right:1px solid #cbd5e1;transition:all .3s;white-space:nowrap}
+.step-pill:last-child{border-right:none}
+.step-pill.done{background:#dcfce7;color:#15803d}
+.step-pill.active{background:#2563eb;color:#fff}
+/* ── section cards ── */
+.card{background:#fff;border-radius:12px;padding:1.75rem;margin-bottom:1.25rem;box-shadow:0 1px 4px rgba(0,0,0,.08);transition:opacity .4s,filter .4s}
+.card.locked{opacity:.25;pointer-events:none;filter:grayscale(60%)}
+.card h2{color:#1e3a5f;font-size:1.15rem;margin-bottom:.35rem}
+.card .sub{color:#64748b;font-size:.875rem;margin-bottom:1.25rem}
+/* ── charts ── */
+.chart-box{position:relative;height:340px;margin-bottom:.75rem}
+.charts-row{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem}
+/* ── tabs (combo selector) ── */
+.combo-tabs{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.25rem}
+.ctab{padding:.35rem 1rem;border:2px solid #e2e8f0;border-radius:20px;cursor:pointer;font-size:.82rem;font-weight:600;background:#fff;transition:all .2s;color:#374151}
+.ctab:hover{border-color:#93c5fd;background:#eff6ff}
+.ctab.active{background:#1e3a5f;color:#fff;border-color:#1e3a5f}
+.ctab.saved::after{content:' ✓';font-size:.75rem}
+.ctab.active.saved::after{color:#86efac}
+.ctab.saved{border-color:#22c55e}
+/* ── model buttons ── */
+.model-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:.75rem;margin:1rem 0}
+.mbtn{padding:.7rem .6rem;border:2px solid #e2e8f0;border-radius:8px;cursor:pointer;background:#fff;text-align:center;transition:all .2s;user-select:none}
+.mbtn:hover{border-color:#93c5fd;background:#eff6ff}
+.mbtn.sel{border-color:#2563eb;background:#eff6ff}
+.mbtn .mname{font-weight:700;font-size:.85rem;color:#1e293b}
+.mbtn .mform{font-size:.7rem;color:#64748b;font-family:monospace;margin:.2rem 0}
+.mbtn .mr2{font-size:.72rem;color:#374151;min-height:1em}
+/* ── stats panel ── */
+.stats-panel{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:1rem;margin:.75rem 0;min-height:90px}
+.stats-row{display:flex;gap:2rem;margin-bottom:.6rem;flex-wrap:wrap}
+.sbox{text-align:center}
+.slabel{font-size:.72rem;color:#64748b;display:block}
+.sval{font-size:1.1rem;font-weight:700;display:block}
+.sval.g{color:#15803d}.sval.o{color:#b45309}.sval.r{color:#b91c1c}
+.cmt{font-size:.83rem;line-height:1.55;padding:.5rem .75rem;border-radius:6px;margin-top:.4rem}
+.cmt.cs{background:#f0fdf4;color:#15803d;border-left:3px solid #22c55e}
+.cmt.cp{background:#eff6ff;color:#1d4ed8;border-left:3px solid #3b82f6}
+.cmt.cw{background:#fffbeb;color:#b45309;border-left:3px solid #f59e0b}
+.cmt.cd{background:#fef2f2;color:#b91c1c;border-left:3px solid #ef4444}
+/* ── choice bar ── */
+.cbar{display:flex;align-items:center;gap:.75rem;margin-top:.9rem;padding:.7rem 1rem;background:#f8fafc;border-radius:8px;flex-wrap:wrap}
+.cbar label{font-weight:700;font-size:.88rem;color:#374151;white-space:nowrap}
+.cbar select{flex:1;min-width:160px;padding:.38rem .7rem;border:1px solid #d1d5db;border-radius:6px;font-size:.88rem}
+.btn-save{background:#2563eb;color:#fff;border:none;border-radius:6px;padding:.42rem 1.3rem;cursor:pointer;font-size:.88rem;font-weight:700;transition:background .2s;white-space:nowrap}
+.btn-save:hover{background:#1d4ed8}
+.btn-save.saved{background:#15803d}
+/* ── continue button ── */
+.btn-cont{display:inline-flex;align-items:center;gap:.5rem;background:#1e3a5f;color:#fff;border:none;border-radius:8px;padding:.7rem 1.8rem;cursor:pointer;font-size:.95rem;font-weight:700;margin-top:1.25rem;transition:background .2s}
+.btn-cont:hover{background:#2563eb}
+/* ── observe callout ── */
+.obs{background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:.85rem 1rem;margin:.9rem 0;font-size:.87rem;color:#92400e}
+/* ── summary table ── */
+.stbl{width:100%;border-collapse:collapse;margin:1rem 0;font-size:.9rem}
+.stbl th{background:#1e3a5f;color:#fff;padding:.6rem 1rem;text-align:left;font-weight:600}
+.stbl td{padding:.55rem 1rem;border-bottom:1px solid #e2e8f0}
+.stbl tr:nth-child(even) td{background:#f8fafc}
+.badge{display:inline-block;padding:.15rem .5rem;border-radius:4px;font-size:.72rem;font-weight:700}
+.badge.bp{background:#eff6ff;color:#1d4ed8}
+.badge.bs{background:#f0fdf4;color:#15803d}
+.badge.bw{background:#fffbeb;color:#b45309}
+/* ── submit ── */
+.btn-submit{background:linear-gradient(135deg,#15803d,#22c55e);color:#fff;border:none;border-radius:10px;padding:.9rem 2.5rem;font-size:1.05rem;font-weight:700;cursor:pointer;margin-top:1rem;transition:transform .2s,box-shadow .2s}
+.btn-submit:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(21,128,61,.3)}
+/* ── insight card ── */
+.insight{background:linear-gradient(135deg,#1e3a5f,#2563eb);color:#fff;border-radius:12px;padding:1.5rem;margin-top:1.25rem;display:none}
+.insight h3{margin-bottom:.75rem;font-size:1.05rem}
+.insight li{margin-bottom:.35rem;line-height:1.6;font-size:.9rem}
+.progress-note{font-size:.8rem;color:#64748b;margin-top:.5rem}
+#load-state{font-size:.9rem;color:#15803d;margin-top:.75rem;min-height:1.2em;font-weight:600}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <h1>🎯 FYRE Lab — Velocity-Distance Model Explorer</h1>
+  <p>Discover how Nerf projectile velocity changes with distance, and choose the best mathematical model for each gun-bullet combination.</p>
+</header>
+
+<div class="steps">
+  <div class="step-pill active" id="pill-1">① Load Data</div>
+  <div class="step-pill" id="pill-2">② Overview</div>
+  <div class="step-pill" id="pill-3">③ By Gun</div>
+  <div class="step-pill" id="pill-4">④ By Bullet</div>
+  <div class="step-pill" id="pill-5">⑤ Fit Models</div>
+  <div class="step-pill" id="pill-6">⑥ Submit</div>
+</div>
+
+<!-- ── Section 1: Load ── -->
+<div class="card" id="s1">
+  <h2>Step 1 — Load the Dataset</h2>
+  <p class="sub">This dataset contains 1,500 velocity measurements generated from a physics-based model (exponential air-drag) for three guns (G1, G2, G3) and two bullet types (B2, B3). Click the button to load it and begin exploring.</p>
+  <button class="btn-cont" onclick="loadData()">📊 Load Dataset →</button>
+  <div id="load-state"></div>
+</div>
+
+<!-- ── Section 2: Overview ── -->
+<div class="card locked" id="s2">
+  <h2>Step 2 — All Data at a Glance</h2>
+  <p class="sub">Each color represents a different gun-bullet combination. Take a moment to study the scatter before diving deeper.</p>
+  <div class="chart-box"><canvas id="chart-overview"></canvas></div>
+  <div class="obs">
+    🔍 <strong>Observe:</strong> Can you spot two distinct clusters? What separates them? Which guns produce high-speed shots, and which produce low-speed ones? Does velocity appear to change with distance?
+  </div>
+  <button class="btn-cont" onclick="unlock(3,'s3','pill-3')">Continue to Step 3 →</button>
+</div>
+
+<!-- ── Section 3: By Gun ── -->
+<div class="card locked" id="s3">
+  <h2>Step 3 — Sorted by Gun Class</h2>
+  <p class="sub">G1 (big gun, low-speed) vs G2 and G3 (medium guns, high-speed). Different bullet types are shown as separate series within each panel.</p>
+  <div class="charts-row">
+    <div class="chart-box"><canvas id="chart-g1"></canvas></div>
+    <div class="chart-box"><canvas id="chart-g2g3"></canvas></div>
+  </div>
+  <div class="obs">
+    🔍 <strong>Observe:</strong> For G1, does velocity visibly decrease with distance? For G2/G3, is the trend equally clear? Does bullet type (B2 vs B3) change the velocity much within each gun class?
+  </div>
+  <button class="btn-cont" onclick="unlock(4,'s4','pill-4')">Continue to Step 4 →</button>
+</div>
+
+<!-- ── Section 4: By Bullet ── -->
+<div class="card locked" id="s4">
+  <h2>Step 4 — Sorted by Bullet Type</h2>
+  <p class="sub">B2 vs B3 across all three guns. Gun type is color-coded within each panel.</p>
+  <div class="charts-row">
+    <div class="chart-box"><canvas id="chart-b2"></canvas></div>
+    <div class="chart-box"><canvas id="chart-b3"></canvas></div>
+  </div>
+  <div class="obs">
+    🔍 <strong>Observe:</strong> Does bullet type create a consistent shift in velocity? For which gun does the bullet choice matter more — G1 or G2/G3? Can you explain why from the physics?
+  </div>
+  <button class="btn-cont" onclick="unlock(5,'s5','pill-5');initSection5()">Continue to Model Fitting →</button>
+</div>
+
+<!-- ── Section 5: Model Fitting ── -->
+<div class="card locked" id="s5">
+  <h2>Step 5 — Fit & Compare Models</h2>
+  <p class="sub">Select a gun-bullet combination, then try each model. Watch how the fitted curve changes, and compare Train R² (fit quality) vs Test R² (generalization to unseen data). Save your preferred model for each combo.</p>
+  <div class="combo-tabs" id="combo-tabs"></div>
+  <div id="fitting-panel"></div>
+  <p class="progress-note" id="choices-progress">0 / 6 combinations decided</p>
+</div>
+
+<!-- ── Section 6: Submit ── -->
+<div class="card locked" id="s6">
+  <h2>Step 6 — Summary &amp; Submit</h2>
+  <p class="sub">Review your model choices below. When satisfied, click Submit to see instructor insights.</p>
+  <table class="stbl" id="summary-table">
+    <thead><tr><th>Combination</th><th>Your Choice</th><th>Train R²</th><th>Test R²</th><th>Verdict</th></tr></thead>
+    <tbody id="summary-body"></tbody>
+  </table>
+  <button class="btn-submit" onclick="submitChoices()">🎓 Submit &amp; See Insights</button>
+  <div class="insight" id="insight-panel">
+    <h3>📚 Instructor Insights</h3>
+    <ul>
+      <li><strong>G1 (big gun):</strong> All three well-specified models (Linear, Quadratic, Exponential) give similar R² ≈ 0.87–0.89 — because over a 15 m range, exp(−kd) ≈ 1 − kd when k ≈ 0.049. The <em>exponential is still preferred</em> because it's physically derived and extrapolates correctly beyond the measured range.</li>
+      <li><strong>G2 and G3 (high-speed guns):</strong> R² ≈ 0.004 for all models. This is NOT a failure — it means <em>distance is not a useful intensity measure</em> for these guns. The drag constant k ≈ 0.001 m⁻¹ is 50× smaller than G1, so velocity barely changes over any tested distance.</li>
+      <li><strong>High-degree polynomial (Degree-5):</strong> Training R² is marginally higher, but watch the test R² gap. The curve chases noise between data points and would give nonsensical predictions at untested distances — a classic overfitting example.</li>
+      <li><strong>Key takeaway for fragility analysis:</strong> Use v(d) = v₀·exp(−kd) for G1 to convert shooter distance to impact velocity (IM). For G2/G3, treat velocity as approximately constant (~13 m/s) regardless of distance.</li>
+    </ul>
+  </div>
+</div>
+
+</div><!-- .app -->
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════════════════════
+const RAW_DATA = {"G1+B2":{"d":[11.722,6.864,12.95,10.612,1.866,14.647,11.537,11.898,2.358,7.031,5.877,13.938,9.836,12.43,6.93,3.795,8.541,1.425,12.501,9.659,11.492,5.641,14.575,13.45,11.787,3.322,7.267,1.135,2.737,10.404,11.299,14.529,5.224,5.872,7.309,3.247,2.384,7.398,3.79,10.212,6.839,12.574,10.654,5.029,12.568,12.169,6.118,4.681,10.396,2.526,3.399,0.607,11.91,10.14,10.725,11.821,7.154,8.747,2.527,2.161,10.192,7.331,8.696,11.592,9.703,8.527,8.609,4.907,0.947,6.832,3.611,6.424,12.874,3.892,1.345,4.58,4.757,10.098,8.577,11.867,10.133,6.393,12.303,2.921,0.829,1.806,10.974,7.197,2.838,7.765,2.709,10.597,6.969,6.025,4.872,9.639,5.746,1.771,2.211,14.448,13.674,10.646,4.355,14.553,11.792,10.895,7.016,4.448,1.898,13.588,7.109,3.434,4.936,8.899,3.063,12.921,11.499,10.932,6.765,9.596,8.969,9.923,1.724,6.529,1.103,7.663,5.283,2.596,1.999,9.021,2.974,13.914,8.925,5.53,9.068,0.831,14.399,7.493,11.85,1.7,7.557,7.615,14.098,8.79,7.366,4.371,5.308,8.05,6.864,0.813,12.481,13.494,2.534,8.534,2.074,10.247,4.578,10.062,11.041,11.645,2.062,13.782,3.838,1.042,8.545,5.878,12.532,12.22,5.099,14.317,4.718,7.968,4.211,14.073,2.887,1.151,6.809,14.889,13.429,11.355,13.416,13.455,8.023,5.081,11.694,10.094,5.918,1.87,11.328,4.306,14.084,3.994,2.28,12.551,2.723,3.099,9.191,13.181,3.348,5.0,11.772,14.591,7.761,2.587,0.702,3.83,2.411,10.326,2.267,7.842,10.567,8.926,3.397,12.16,10.873,11.215,2.4,2.294,13.95,6.265,4.864,7.584,10.112,14.357,4.653,13.91,0.86,8.55,9.693,2.036,2.535,6.577,14.51,9.143,14.029,12.163,7.277,11.879,0.759,2.083,12.527,12.054,3.873,8.196,9.287,13.082,9.245,6.482,5.926,6.675],"v":[1.458,1.668,1.221,1.852,2.28,1.146,1.72,1.836,2.239,1.847,2.083,1.494,1.506,1.386,2.035,2.353,1.699,2.561,1.261,1.615,1.457,2.092,1.201,1.388,1.588,2.362,1.931,2.642,2.409,1.491,1.543,1.25,2.484,2.299,1.932,2.203,2.247,2.05,2.321,1.659,1.672,1.51,1.616,1.943,1.351,1.464,2.008,2.114,1.568,2.388,2.351,3.046,1.184,1.573,1.574,1.497,1.834,1.504,2.501,2.855,1.414,2.005,1.691,1.473,1.509,1.706,1.935,2.24,3.053,2.113,2.378,2.261,1.429,2.415,2.539,2.188,2.038,1.739,1.59,1.552,1.579,2.163,1.511,2.758,2.836,2.236,1.523,1.716,2.298,2.062,2.539,1.478,1.76,2.016,1.943,1.562,2.093,2.786,2.603,1.053,1.352,1.568,2.278,1.431,1.241,1.467,1.996,1.932,2.839,1.366,2.027,2.215,2.278,1.869,2.41,1.402,1.52,1.432,1.907,1.632,1.763,1.757,2.34,1.936,2.967,1.731,1.961,2.467,2.684,1.706,2.644,1.395,1.833,2.159,2.048,2.631,1.08,2.108,1.407,2.572,2.052,1.62,1.167,1.519,1.752,2.28,2.181,1.839,1.714,2.226,1.416,1.284,2.527,1.852,2.526,1.694,2.217,1.68,1.442,1.455,2.539,1.401,2.197,2.757,1.713,2.008,1.502,1.219,1.907,1.132,1.792,1.711,2.358,1.262,2.427,2.868,2.141,1.228,1.491,1.511,1.252,1.274,1.6,1.972,1.43,1.714,2.321,2.262,1.55,2.033,1.34,2.224,2.133,1.512,2.297,2.262,1.55,1.287,2.41,2.095,1.504,1.292,2.031,2.363,2.394,2.47,2.388,1.735,2.549,1.8,1.61,2.003,2.743,1.443,1.56,1.647,2.293,2.535,1.297,2.034,2.005,1.625,1.36,1.163,2.09,1.273,3.118,1.911,1.521,2.574,2.358,1.906,1.279,1.779,1.26,1.562,1.713,1.458,3.306,2.542,1.577,1.454,2.37,1.776,1.657,1.281,1.743,1.831,2.132,2.116]},"G1+B3":{"d":[0.823,2.059,9.894,14.43,11.669,13.67,3.805,4.18,5.567,7.125,8.527,12.21,3.738,9.562,11.254,4.47,12.626,1.557,3.29,9.301,11.61,12.421,1.23,12.796,14.147,12.481,10.686,13.757,12.933,8.205,11.291,1.904,12.714,8.081,5.284,2.959,14.753,2.735,14.053,9.751,3.527,1.288,11.564,4.676,7.74,11.172,3.38,3.292,8.019,4.018,13.026,5.533,9.216,9.221,9.887,2.371,2.037,13.901,8.969,8.238,11.892,9.205,6.646,1.968,9.304,1.002,3.477,13.394,8.877,5.39,11.239,8.489,13.854,5.528,3.556,7.507,7.93,14.191,2.349,14.207,3.219,14.849,3.463,14.209,10.678,8.484,10.095,7.734,6.671,2.839,8.283,3.334,14.894,2.051,6.743,12.226,10.239,3.36,6.06,7.823,0.609,9.903,2.804,7.877,9.716,7.668,5.536,12.79,12.216,5.535,8.269,7.155,4.289,9.683,8.289,4.377,3.937,0.997,12.83,7.047,8.618,4.702,0.565,13.151,10.199,5.845,1.984,12.641,8.021,11.343,12.215,11.538,12.519,4.475,11.265,13.084,2.911,12.788,7.967,6.97,10.01,0.895,2.026,13.434,3.319,8.954,12.394,5.903,8.579,3.932,12.668,14.05,0.934,8.924,7.027,3.212,14.503,4.023,1.495,6.272,2.691,5.829,13.125,9.547,10.178,8.862,11.587,1.293,11.357,7.604,12.916,11.864,14.486,12.651,4.465,9.735,14.775,6.254,3.529,14.91,6.316,9.654,1.359,3.527,0.684,10.182,3.362,4.013,13.332,14.438,6.653,8.014,7.908,13.822,9.455,3.768,13.331,8.633,2.115,2.602,8.017,13.493,1.824,8.349,14.397,6.298,10.542,1.387,6.18,12.984,10.042,10.395,6.055,10.975,9.595,8.95,14.144,9.174,11.632,5.361,3.873,5.393,0.724,10.29,14.626,1.677,14.855,2.15,4.069,12.146,9.234,12.131,13.475,8.293,3.921,6.043,1.299,13.156,1.714,7.743,10.631,9.66,14.456,5.625,14.427,2.056,11.233,8.251,12.385,3.513],"v":[2.959,2.803,1.94,1.715,1.797,1.584,2.697,2.538,2.352,2.243,1.861,1.958,2.553,1.917,1.708,2.754,1.52,3.199,2.863,1.994,1.774,2.043,2.84,1.552,1.798,1.712,1.577,1.847,1.659,2.236,1.898,2.913,1.878,1.866,2.225,2.442,1.664,2.987,1.632,1.738,3.14,3.331,1.814,2.746,2.233,1.884,2.793,2.6,2.157,2.939,1.626,2.333,2.102,1.889,2.062,3.293,3.193,1.746,1.922,1.817,1.827,2.066,2.332,2.849,2.251,2.806,2.93,1.671,2.038,2.318,1.671,2.112,1.649,2.355,2.886,1.768,2.31,1.724,3.042,1.396,2.576,1.465,3.262,1.676,1.877,2.036,1.924,2.213,2.206,2.83,2.286,2.547,1.593,3.04,2.381,1.821,1.828,3.028,2.255,2.18,3.089,2.23,2.853,2.039,1.934,1.882,2.571,2.151,1.523,2.444,2.355,2.507,2.405,2.354,2.055,2.474,2.241,3.094,2.005,2.217,1.999,2.564,3.034,1.686,1.847,2.584,2.525,1.566,2.115,1.958,1.831,1.797,1.892,2.687,1.464,1.571,2.636,1.527,2.246,2.504,1.852,2.655,3.045,1.648,2.649,2.083,1.704,2.504,2.034,2.585,2.064,1.765,3.451,2.189,2.575,2.817,1.436,2.636,2.854,2.265,2.742,2.153,1.761,1.798,1.808,2.111,1.487,3.369,1.911,2.028,1.43,1.776,1.568,1.879,2.54,1.987,1.941,2.949,2.822,1.492,2.214,2.346,2.789,2.517,2.904,2.028,2.46,2.865,1.708,1.594,2.78,2.028,2.12,1.566,1.947,2.803,1.537,2.285,3.346,2.933,1.697,1.505,3.211,2.213,1.328,2.458,1.851,3.368,2.186,1.523,2.064,1.991,2.367,1.833,2.082,2.256,1.373,1.977,1.881,2.277,2.846,2.281,2.709,1.946,1.553,3.854,1.557,2.933,2.717,1.857,2.313,1.667,1.807,2.062,2.352,2.246,2.925,1.911,3.329,1.91,1.735,2.089,1.623,2.201,1.673,2.645,1.749,2.125,1.812,2.513]},"G2+B2":{"d":[2.185,17.498,8.662,2.934,14.209,6.617,7.695,12.932,14.231,16.624,8.118,6.738,13.866,13.502,17.369,2.976,14.025,0.89,5.95,18.299,19.084,16.506,9.08,16.645,17.024,17.793,12.334,1.584,8.826,2.884,0.995,5.057,13.762,4.733,17.767,3.962,4.678,6.614,19.18,4.485,5.91,9.026,7.685,14.083,18.751,3.134,17.769,14.261,17.159,2.686,10.267,15.594,12.314,1.833,17.844,16.367,10.735,19.964,9.562,7.082,11.13,15.501,15.086,12.49,13.48,11.761,12.071,3.824,6.453,7.987,16.403,7.961,12.837,1.63,5.147,3.405,3.886,19.184,16.399,4.709,8.965,17.751,6.95,16.159,8.482,2.1,9.811,5.297,17.749,2.509,12.32,0.669,6.582,15.049,19.402,16.844,3.736,4.932,17.262,4.437,5.222,3.876,17.979,7.737,1.949,7.607,0.658,12.748,15.933,12.232,1.344,2.506,7.671,8.247,19.682,6.978,13.687,0.867,1.053,5.773,14.375,8.255,12.503,12.29,18.575,5.142,14.627,16.076,18.907,15.55,1.495,18.906,9.87,11.342,5.339,11.896,6.214,4.898,16.159,12.046,3.026,1.994,16.971,14.412,4.655,8.459,8.03,18.806,10.673,17.634,12.768,15.311,7.056,13.069,3.451,18.49,4.457,0.753,18.145,6.125,4.286,16.605,7.249,3.51,9.435,11.967,0.905,11.212,16.688,18.288,4.173,2.556,19.871,15.454,13.705,12.771,17.78,12.904,14.349,12.397,9.51,17.06,0.664,8.041,4.403,17.18,18.526,4.029,19.037,15.306,5.996,19.168,6.204,8.754,17.773,8.836,11.707,1.24,16.135,3.981,8.603,18.921,9.1,9.583,10.703,7.714,1.303,12.119,9.353,16.288,6.524,19.175,19.936,16.899,19.289,6.598,3.41,11.416,6.924,9.601,10.406,6.759,3.067,10.029,12.146,14.436,0.879,5.165,10.842,2.345,17.915,9.67,11.209,13.857,1.056,7.21,16.956,8.042,17.367,3.864,1.155,2.329,12.367,12.634,2.478,17.812,1.083,3.126,9.089,12.359],"v":[14.684,11.953,13.699,13.533,14.604,12.823,16.462,14.029,13.0,16.053,13.983,14.903,14.488,14.391,15.328,13.868,13.585,12.542,15.519,13.668,13.047,13.194,14.06,15.514,13.755,12.196,16.485,14.029,14.778,12.054,13.492,14.717,15.25,15.231,14.878,13.866,13.646,13.328,13.753,14.13,15.597,14.244,14.293,13.955,15.479,15.279,14.7,14.299,13.897,14.931,14.336,12.919,13.085,14.206,14.221,13.435,14.131,13.126,16.363,12.967,13.37,14.311,12.982,13.703,14.656,13.622,12.167,13.689,14.23,12.56,11.906,15.171,15.641,14.389,14.707,13.524,14.972,15.331,15.781,13.51,15.616,13.918,13.811,12.333,15.139,12.099,14.304,13.096,13.046,13.768,13.412,13.698,15.19,14.238,13.415,13.548,15.332,13.246,14.811,14.0,13.195,12.639,13.206,17.753,13.274,12.098,16.946,12.663,13.442,13.005,13.769,13.423,14.173,11.718,15.017,15.015,12.648,12.45,13.136,13.459,13.006,15.606,12.982,13.46,12.414,13.841,16.46,13.556,15.391,13.151,13.709,14.814,14.839,15.319,13.468,12.414,15.152,13.43,14.944,12.881,14.018,15.435,13.433,14.356,13.763,14.043,16.268,12.719,15.325,13.055,15.208,12.958,12.455,13.037,12.204,13.154,17.584,13.318,14.19,12.763,12.596,13.867,14.0,14.475,13.38,15.573,11.402,15.08,13.465,12.599,15.995,15.459,13.864,13.012,13.568,16.09,12.598,13.561,16.043,14.389,13.753,13.472,16.701,14.358,13.488,12.803,14.746,13.226,13.019,13.772,14.4,12.761,13.883,14.661,13.122,12.522,13.384,13.395,12.319,12.33,14.643,12.594,15.193,13.122,12.298,15.414,13.939,16.914,14.956,14.758,15.13,12.892,15.484,14.545,13.597,13.966,15.011,14.753,13.686,15.261,13.143,13.298,13.101,14.775,13.023,14.359,15.174,15.809,14.032,14.017,13.387,14.084,14.831,13.104,13.775,13.834,14.021,14.476,13.479,15.453,13.037,14.165,14.465,14.044,12.732,14.278,13.475,13.582,15.001,13.869]},"G2+B3":{"d":[12.183,9.706,3.182,2.776,9.942,16.651,12.877,0.974,5.593,16.149,11.891,17.827,5.15,14.175,14.321,11.8,16.675,19.467,4.509,8.825,7.99,8.641,8.115,10.523,17.78,1.511,5.753,1.691,12.973,15.143,6.479,4.335,1.856,11.79,1.541,16.549,2.062,13.013,0.794,10.31,8.504,18.764,19.297,19.409,7.045,19.538,2.626,4.46,9.827,7.82,15.83,15.37,13.132,8.161,10.25,10.445,0.844,1.789,10.029,18.12,8.467,1.815,8.097,16.95,19.531,19.585,14.571,6.343,17.954,6.646,18.909,5.153,8.696,17.386,2.1,9.673,7.209,15.417,14.38,1.64,10.479,5.509,4.392,3.369,11.684,9.503,8.154,16.251,11.097,10.188,6.386,16.349,3.283,5.535,2.207,13.451,3.919,1.843,9.203,10.791,7.995,6.897,0.534,18.841,3.705,17.699,14.776,5.628,3.166,17.781,9.37,14.711,4.343,19.399,18.839,15.023,5.194,2.451,4.422,17.877,3.592,8.819,14.483,5.351,2.138,18.171,17.444,1.047,12.136,0.875,4.69,14.777,3.927,3.23,10.306,2.954,3.284,5.238,19.847,13.422,13.946,9.927,2.808,5.85,12.57,8.536,12.563,2.828,15.868,16.168,3.506,13.722,0.66,12.942,5.526,8.228,16.458,15.106,10.543,2.84,15.628,7.733,11.816,1.415,4.664,9.783,17.054,11.623,13.069,11.771,18.2,6.445,16.285,1.361,18.964,1.401,2.262,8.445,19.293,18.499,18.729,3.242,16.768,9.937,2.887,12.163,5.327,6.65,18.77,19.878,15.976,6.05,2.851,9.428,9.463,11.318,19.615,18.094,1.064,8.233,10.247,3.327,9.047,14.878,7.45,8.808,18.082,4.177,18.022,15.677,7.927,14.778,14.662,11.932,2.646,9.14,2.352,11.809,12.986,14.44,2.571,2.065,12.572,6.153,4.952,13.101,13.517,9.346,16.198,13.881,13.099,3.454,16.781,19.061,1.55,8.829,4.15,15.877,4.219,12.239,16.502,6.642,11.643,15.243,19.377,13.657,18.752,8.208,1.505,11.048],"v":[13.101,11.723,13.647,14.204,15.073,13.225,13.553,14.67,13.653,14.246,13.238,12.953,13.5,14.463,12.307,12.46,13.564,13.59,12.658,13.682,13.749,13.028,12.337,14.286,12.728,14.0,13.431,13.309,13.585,14.764,15.108,16.603,13.773,13.9,15.447,13.167,13.396,14.467,14.852,13.516,13.484,12.067,12.438,11.643,13.242,12.212,13.717,14.173,12.414,14.696,15.54,12.684,12.435,13.59,12.996,13.06,12.155,13.965,13.51,11.943,14.538,12.732,11.674,14.159,13.648,14.153,13.117,12.823,12.906,15.432,12.847,10.2,14.04,14.911,13.225,16.272,14.475,12.194,13.25,13.988,13.758,13.113,13.206,12.172,13.41,14.5,14.623,12.181,13.565,13.628,12.707,12.788,12.721,13.143,12.911,13.812,12.899,12.285,12.962,12.443,13.262,12.863,12.733,12.013,11.485,13.575,12.471,12.363,12.475,11.671,16.38,13.026,12.526,10.284,14.49,13.128,16.173,14.418,11.328,13.298,15.027,14.173,13.104,12.726,14.258,12.957,13.538,12.595,13.124,12.537,11.608,12.319,12.661,12.673,13.64,14.9,12.132,12.83,13.436,14.957,12.658,12.769,13.176,13.82,12.355,12.315,13.226,16.219,13.036,15.095,12.981,12.088,13.747,13.49,13.322,12.228,12.599,14.874,15.653,13.35,13.261,13.92,12.41,14.938,13.8,15.121,11.37,15.544,12.384,16.326,13.603,12.642,13.576,12.659,14.817,13.49,14.639,13.705,12.161,12.81,13.437,13.051,12.455,13.313,11.595,12.08,13.416,12.935,13.211,14.195,12.871,12.087,13.262,13.866,13.374,14.39,13.892,14.427,14.23,12.223,13.477,14.407,12.299,15.06,13.78,13.117,14.591,13.923,11.873,14.187,12.5,14.835,14.677,12.989,13.599,12.777,12.087,12.781,12.313,12.633,12.332,15.056,13.523,14.245,12.471,12.326,13.343,14.566,13.537,11.108,13.699,13.152,11.695,10.961,13.495,13.134,12.482,12.086,13.051,13.408,13.528,10.499,12.952,13.802,14.967,12.297,14.663,12.566,14.735,13.408]},"G3+B2":{"d":[8.866,15.963,2.422,6.107,14.163,7.713,17.575,19.769,7.624,3.651,2.456,19.313,2.309,7.642,3.567,19.47,7.728,2.631,8.934,0.685,12.417,15.942,9.908,18.676,3.18,14.346,18.957,19.501,15.097,16.179,18.53,16.815,5.539,16.578,16.686,7.039,18.224,1.83,11.074,4.971,1.549,4.185,11.098,10.806,6.16,19.478,16.003,9.777,14.783,6.671,11.465,16.58,15.486,6.979,4.415,11.405,19.056,13.896,11.533,7.017,2.165,11.123,13.936,13.284,9.529,7.549,10.446,19.98,15.47,5.968,19.744,10.22,6.084,6.216,18.739,8.885,6.27,13.695,1.554,2.21,10.705,5.902,3.176,12.691,3.569,13.733,1.351,10.884,1.99,11.688,16.387,11.377,15.271,18.199,7.683,17.218,13.95,10.247,5.384,11.666,15.929,6.433,19.673,18.256,6.22,1.583,3.543,5.814,11.067,3.636,10.436,9.402,11.381,17.726,18.18,13.424,10.38,16.815,18.18,9.841,1.346,5.478,13.152,0.55,4.744,7.486,8.053,18.065,1.852,9.397,10.377,8.966,10.768,16.17,3.131,7.269,16.179,3.202,10.419,3.55,19.21,13.235,16.48,14.601,17.59,2.573,6.343,11.957,8.901,0.722,11.226,7.323,14.613,9.39,12.69,13.695,6.483,11.678,4.989,6.83,7.507,7.188,17.511,0.539,12.81,6.411,14.365,10.35,12.469,12.705,8.587,8.683,13.131,10.799,16.427,15.662,12.208,7.022,10.448,18.499,10.35,6.824,16.215,10.781,13.91,15.059,11.34,15.858,12.785,6.303,6.426,13.667,10.035,1.859,18.598,1.526,8.229,14.924,8.936,6.573,2.094,9.114,7.29,3.804,9.104,1.925,19.121,17.914,17.348,10.54,17.978,17.792,10.539,8.786,4.609,8.818,3.042,10.472,1.482,5.947,19.123,2.422,17.819,11.327,19.846,1.463,2.613,5.965,16.663,3.362,12.005,6.98,7.629,5.088,8.846,6.047,12.749,17.327,7.317,7.121,16.191,7.648,2.895,18.659,19.07,18.401,14.602,11.313,0.674,15.601],"v":[13.092,12.52,14.149,12.209,12.753,13.109,13.128,14.362,11.793,12.803,13.948,12.265,14.472,13.939,15.207,13.924,13.482,13.336,14.673,13.275,13.333,13.597,14.468,12.861,12.755,10.934,13.393,14.962,13.481,14.804,14.492,15.147,12.707,13.965,12.916,13.85,13.625,14.071,12.681,13.955,13.391,15.601,18.164,14.018,13.469,13.689,15.279,14.881,13.298,14.276,13.502,13.18,12.95,16.134,13.922,16.551,13.941,15.57,12.809,14.114,13.236,13.525,14.113,13.459,14.658,11.413,12.399,12.546,13.849,14.139,12.842,14.166,16.131,13.421,10.768,15.05,14.257,12.486,15.154,14.288,12.402,13.329,14.103,14.894,14.064,12.511,14.603,13.931,13.03,13.318,15.341,13.629,13.587,12.429,13.727,12.902,12.282,12.357,13.454,12.179,14.029,14.434,13.568,14.417,15.307,12.641,14.926,13.249,14.154,16.282,14.172,13.167,15.744,13.713,13.352,12.364,13.199,15.416,14.806,13.865,13.956,16.497,14.874,13.722,14.219,14.858,14.545,13.171,16.445,13.905,13.947,13.324,13.508,12.393,15.392,14.36,13.632,12.905,14.46,14.296,13.918,14.268,13.898,14.226,15.795,15.776,13.928,12.728,15.353,13.668,12.383,11.965,14.679,12.477,13.095,14.854,14.235,13.287,12.741,13.006,14.518,14.199,13.964,12.643,13.252,15.281,17.401,14.141,12.668,13.169,13.797,13.944,14.004,14.084,13.954,12.678,13.94,14.54,13.613,13.531,12.754,13.381,12.786,14.043,13.738,12.968,11.893,16.367,12.334,14.678,14.196,13.482,16.277,13.372,14.821,13.988,12.04,12.873,13.571,11.873,13.253,13.516,13.62,13.997,15.058,12.091,13.474,12.799,12.724,13.024,12.872,12.149,15.488,14.296,13.79,13.323,13.773,14.629,14.037,14.578,14.781,12.094,13.916,13.486,12.659,13.085,12.693,12.605,13.4,14.078,14.499,13.671,14.56,13.603,13.355,14.368,13.859,13.183,12.385,14.56,13.499,13.042,13.134,15.378,12.35,12.81,13.606,14.585,15.147,13.281]},"G3+B3":{"d":[19.605,17.967,0.889,1.086,10.889,13.24,14.823,16.305,6.328,14.094,13.54,14.796,9.596,8.404,2.013,13.802,4.22,13.866,1.472,6.896,15.992,8.121,18.177,9.054,2.284,2.797,11.915,3.58,11.624,11.784,6.073,18.297,10.921,15.767,7.386,4.613,2.219,14.727,4.689,15.56,8.081,4.787,16.254,3.576,14.909,17.078,14.434,13.917,19.404,9.485,8.111,11.849,10.793,3.12,16.031,18.302,1.7,6.541,18.344,18.663,5.598,13.925,12.456,11.77,16.468,11.31,2.623,5.282,19.592,5.79,8.855,3.345,19.783,3.056,11.161,19.574,13.332,17.626,13.966,6.179,13.19,6.47,9.786,15.084,3.893,2.573,4.738,15.929,4.081,13.856,9.508,2.166,0.69,4.63,11.9,1.647,8.492,6.409,10.444,11.825,5.845,6.805,15.672,14.858,16.104,3.053,9.984,11.226,3.91,11.143,7.283,11.378,17.002,8.737,15.187,18.509,5.46,8.671,7.16,15.973,17.04,8.93,11.682,4.509,8.234,6.992,4.985,7.604,9.878,14.124,6.136,3.085,6.627,4.101,16.854,15.972,19.739,11.459,18.754,18.815,4.467,10.206,0.747,19.819,7.964,14.21,19.86,2.18,19.114,13.736,13.668,18.668,10.907,13.012,7.571,5.604,3.274,5.806,8.816,19.054,16.629,19.676,10.654,11.785,11.793,11.061,3.797,3.228,2.502,17.097,10.768,0.928,19.959,8.117,2.075,4.721,19.947,11.193,11.767,17.915,7.089,10.609,15.704,19.366,19.306,9.357,10.831,6.718,4.815,16.213,6.518,8.931,7.117,1.349,0.978,11.903,1.505,15.821,3.255,12.479,6.729,7.555,8.453,8.289,9.497,9.459,6.214,9.843,11.377,11.137,11.981,13.849,10.455,7.51,18.285,4.896,5.59,4.435,19.41,18.457,14.823,15.939,17.962,16.342,6.772,1.597,9.48,15.31,12.352,10.441,7.17,17.486,13.177,8.269,18.244,4.803,5.552,3.384,13.985,18.492,6.067,0.907,2.613,13.803,4.678,18.407,18.949,8.224,13.852,9.126],"v":[14.331,11.431,13.645,11.925,12.621,12.736,13.881,10.706,14.378,13.996,13.87,14.212,13.755,12.614,13.072,12.19,13.07,13.362,13.654,11.372,12.939,12.908,13.754,12.468,14.803,12.483,14.346,12.733,12.954,12.801,13.487,11.198,13.461,13.28,13.414,15.779,12.213,12.562,13.873,12.57,13.201,13.427,12.844,13.025,14.601,12.382,11.406,12.87,11.431,11.442,14.956,12.177,15.327,14.031,14.168,13.167,13.327,13.329,12.404,13.964,11.758,14.366,11.117,11.07,13.934,12.4,13.04,12.568,12.876,12.336,13.3,14.302,13.285,13.066,12.629,14.743,12.577,13.121,13.561,13.424,12.015,14.943,13.56,12.409,12.31,14.365,11.667,13.877,12.875,13.398,13.798,11.665,11.937,12.448,11.963,14.364,13.053,14.164,11.863,12.845,12.711,14.15,13.452,12.739,13.572,12.787,13.285,12.668,14.093,13.247,13.276,13.124,14.891,13.266,11.988,12.521,11.296,11.514,12.404,12.307,11.754,12.925,12.509,12.544,12.332,14.615,12.829,14.616,10.877,13.084,14.669,12.163,12.096,13.451,12.558,12.627,13.01,12.747,12.05,13.979,13.215,13.204,11.863,13.393,12.81,12.943,13.399,13.351,13.087,13.727,11.524,14.422,14.326,13.302,12.149,12.389,13.294,12.551,13.195,14.395,15.074,12.017,12.843,13.266,13.865,11.748,13.81,13.683,16.95,13.199,15.005,13.389,12.479,13.43,15.219,14.026,12.518,12.938,14.241,13.873,13.233,12.414,13.644,14.018,13.703,11.904,11.52,12.391,13.227,12.896,11.462,12.659,11.71,12.962,12.028,11.958,13.354,14.071,11.923,12.408,12.799,12.3,13.321,12.568,12.024,13.037,13.032,14.128,12.75,12.983,14.127,13.27,11.95,13.919,12.248,12.269,15.751,14.056,11.481,10.992,12.663,12.917,11.724,13.88,12.883,13.665,12.368,11.66,12.402,12.093,13.283,13.327,12.261,14.601,13.195,12.983,14.2,12.532,16.74,12.087,13.786,13.057,13.024,12.836,13.641,14.599,14.086,13.441,12.237,16.259]}};
+const COMBOS = Object.keys(RAW_DATA);
+
+const COMBO_COLORS = {
+  'G1+B2':'#1e40af','G1+B3':'#60a5fa',
+  'G2+B2':'#991b1b','G2+B3':'#f87171',
+  'G3+B2':'#166534','G3+B3':'#4ade80'
+};
+const COMBO_BG = {
+  'G1+B2':'rgba(30,64,175,0.35)','G1+B3':'rgba(96,165,250,0.35)',
+  'G2+B2':'rgba(153,27,27,0.35)', 'G2+B3':'rgba(248,113,113,0.35)',
+  'G3+B2':'rgba(22,101,52,0.35)', 'G3+B3':'rgba(74,222,128,0.35)'
+};
+const MODEL_COLORS = {
+  linear:'#ef4444', poly2:'#f97316', exponential:'#2563eb', poly5:'#7c3aed'
+};
+const MODEL_NAMES  = { linear:'Linear (deg 1)', poly2:'Quadratic (deg 2)', exponential:'Exponential decay', poly5:'High-degree (deg 5)' };
+const MODEL_FORMS  = { linear:'V = a + b·d', poly2:'V = a + b·d + c·d²', exponential:'V = v₀·exp(−k·d)', poly5:'V = Σ aᵢdⁱ  (i=0..5)' };
+const PARAM_GUIDE  = { linear:2, poly2:3, exponential:2, poly5:6 };
+
+// ═══════════════════════════════════════════════════════════
+// MATH UTILITIES
+// ═══════════════════════════════════════════════════════════
+function mean(a){ return a.reduce((s,v)=>s+v,0)/a.length }
+function r2(y,yp){
+  const ym=mean(y),ss_r=y.reduce((s,v,i)=>s+(v-yp[i])**2,0),ss_t=y.reduce((s,v)=>s+(v-ym)**2,0);
+  return ss_t<1e-14 ? 0 : 1-ss_r/ss_t;
+}
+function linspace(a,b,n){ return Array.from({length:n},(_,i)=>a+(b-a)*i/(n-1)) }
+
+// Solve augmented matrix [A|b] via Gaussian elimination
+function solveAug(M){
+  const n=M.length, A=M.map(r=>[...r]);
+  for(let c=0;c<n;c++){
+    let mx=c; for(let r=c+1;r<n;r++) if(Math.abs(A[r][c])>Math.abs(A[mx][c])) mx=r;
+    [A[c],A[mx]]=[A[mx],A[c]];
+    for(let r=c+1;r<n;r++){
+      if(Math.abs(A[c][c])<1e-14) continue;
+      const f=A[r][c]/A[c][c]; for(let j=c;j<=n;j++) A[r][j]-=f*A[c][j];
+    }
+  }
+  const x=new Array(n).fill(0);
+  for(let i=n-1;i>=0;i--){
+    x[i]=A[i][n]/A[i][i]; for(let j=0;j<i;j++) A[j][n]-=A[j][i]*x[i];
+  }
+  return x;
+}
+
+// Polynomial regression: returns {predict, r2val, coeffs}
+function polyFit(xa,ya,deg){
+  const n=xa.length,p=deg+1;
+  const XTX=Array.from({length:p},()=>new Array(p).fill(0));
+  const XTy=new Array(p).fill(0);
+  for(let i=0;i<n;i++){
+    const pw=Array.from({length:p},(_,j)=>Math.pow(xa[i],j));
+    for(let r=0;r<p;r++){ for(let c=0;c<p;c++) XTX[r][c]+=pw[r]*pw[c]; XTy[r]+=pw[r]*ya[i]; }
+  }
+  const aug=XTX.map((row,i)=>[...row,XTy[i]]);
+  const coeffs=solveAug(aug);
+  const predict=x=>coeffs.reduce((s,c,j)=>s+c*Math.pow(x,j),0);
+  const yp=xa.map(predict);
+  return {predict, r2val:r2(ya,yp), coeffs};
+}
+
+// Exponential fit via log-linearisation: ln(v)=ln(v0)-k*d
+function expFit(xa,ya){
+  const lny=ya.map(v=>Math.log(Math.max(v,0.01)));
+  const lin=polyFit(xa,lny,1);
+  const v0=Math.exp(lin.coeffs[0]), k=-lin.coeffs[1];
+  const predict=x=>v0*Math.exp(-k*x);
+  const yp=xa.map(predict);
+  return {predict, r2val:r2(ya,yp), v0, k};
+}
+
+// Cross-validation: every 5th point = test (deterministic, 20%)
+function crossVal(xa,ya,fitFn){
+  const trnX=[],trnY=[],tstX=[],tstY=[];
+  for(let i=0;i<xa.length;i++){
+    if(i%5===0){tstX.push(xa[i]);tstY.push(ya[i]);}
+    else{trnX.push(xa[i]);trnY.push(ya[i]);}
+  }
+  const mdl=fitFn(trnX,trnY);
+  return {
+    trainR2: r2(trnY,trnX.map(mdl.predict)),
+    testR2:  r2(tstY,tstX.map(mdl.predict)),
+    predict: mdl.predict
+  };
+}
+
+function fitFor(xa,ya,model){
+  if(model==='linear')      return crossVal(xa,ya,(x,y)=>polyFit(x,y,1));
+  if(model==='poly2')       return crossVal(xa,ya,(x,y)=>polyFit(x,y,2));
+  if(model==='exponential') return crossVal(xa,ya,(x,y)=>expFit(x,y));
+  if(model==='poly5')       return crossVal(xa,ya,(x,y)=>polyFit(x,y,5));
+}
+
+// ═══════════════════════════════════════════════════════════
+// MODEL COMMENTARY
+// ═══════════════════════════════════════════════════════════
+function getComment(model, trR2, tsR2){
+  const gap=trR2-tsR2;
+  if(trR2<0.05) return {cls:'cw', icon:'⚠️', msg:`No clear trend (R² ≈ ${trR2.toFixed(3)}). Distance barely affects velocity for this gun-bullet combination — the air drag is negligibly small. <em>No model can find a trend that physics says doesn't exist!</em> This is an important observation, not a model failure.`};
+  if(model==='poly5'&&gap>0.06) return {cls:'cd', icon:'❌', msg:`Overfitting detected! Training R² = ${trR2.toFixed(3)} looks great, but test R² = ${tsR2.toFixed(3)} is much lower (gap = ${gap.toFixed(3)}). This model memorised the noise in training data — it won't generalise to new shots.`};
+  const msgs={
+    linear:      {cls:'cs',icon:'✓',  msg:`Training R² = ${trR2.toFixed(3)}, Test R² = ${tsR2.toFixed(3)}. Simple 2-parameter fit. The linear approximation v ≈ v₀ − (k·v₀)d holds well at short range (it's the first-order Taylor expansion of the true exponential). Train ≈ Test → generalises well.`},
+    poly2:       {cls:'cs',icon:'✓',  msg:`Training R² = ${trR2.toFixed(3)}, Test R² = ${tsR2.toFixed(3)}. Adds a curvature term (d²). Marginally better than linear, still physically reasonable. 3 parameters vs 2 — ask: is the extra complexity justified by the improvement in R²?`},
+    exponential: {cls:'cp',icon:'⭐', msg:`Training R² = ${trR2.toFixed(3)}, Test R² = ${tsR2.toFixed(3)}. Derived directly from Newton's 2nd law with quadratic drag: v(d) = v₀·e^(−kd). Same 2 parameters as linear but physically principled — best choice for predicting velocity at distances not in the training data.`},
+    poly5:       {cls:'cw',icon:'⚠️', msg:`Training R² = ${trR2.toFixed(3)}, Test R² = ${tsR2.toFixed(3)}. 6 parameters chase every wiggle. Watch how the curve oscillates between data points. Even if Train ≈ Test here, extrapolating beyond the data range will give nonsensical (possibly negative) velocities.`},
+  };
+  return msgs[model]||msgs['linear'];
+}
+
+function r2Class(v){ return v>0.6?'g':v>0.3?'o':'r' }
+
+// ═══════════════════════════════════════════════════════════
+// GLOBAL STATE
+// ═══════════════════════════════════════════════════════════
+const charts={};    // canvasId → Chart instance
+const fits={};      // combo+model → {trainR2,testR2,predict}
+const choices={};   // combo → model
+let activeCombo=null;
+
+// ═══════════════════════════════════════════════════════════
+// SECTION UNLOCK
+// ═══════════════════════════════════════════════════════════
+function unlock(pillN, secId, pillId){
+  document.getElementById(secId).classList.remove('locked');
+  document.getElementById(pillId).classList.add('active');
+  document.getElementById('pill-'+pillN).classList.add('active');
+  document.getElementById(secId).scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+function markPillDone(n){
+  const p=document.getElementById('pill-'+n);
+  if(p) p.classList.replace('active','done');
+}
+
+// ═══════════════════════════════════════════════════════════
+// SECTION 1 — LOAD
+// ═══════════════════════════════════════════════════════════
+function loadData(){
+  document.getElementById('load-state').textContent='✓ Loaded 1,500 velocity measurements across 6 gun-bullet combinations.';
+  document.querySelector('#s1 .btn-cont').style.display='none';
+  markPillDone(1);
+  unlock(2,'s2','pill-2');
+  renderSection2();
+}
+
+// ═══════════════════════════════════════════════════════════
+// SECTION 2 — OVERVIEW
+// ═══════════════════════════════════════════════════════════
+function renderSection2(){
+  const datasets=COMBOS.map(c=>({
+    label:c,
+    data:RAW_DATA[c].d.map((x,i)=>({x,y:RAW_DATA[c].v[i]})),
+    backgroundColor:COMBO_BG[c],
+    pointRadius:3.5,
+    pointHoverRadius:6
+  }));
+  makeChart('chart-overview', datasets, 'Distance (m)', 'Velocity (m/s)', 'All 1,500 Shots — Six Gun-Bullet Combinations');
+}
+
+// ═══════════════════════════════════════════════════════════
+// SECTION 3 — BY GUN
+// ═══════════════════════════════════════════════════════════
+function renderSection3(){
+  // G1 panel
+  const g1ds=COMBOS.filter(c=>c.startsWith('G1')).map(c=>({
+    label:c, data:RAW_DATA[c].d.map((x,i)=>({x,y:RAW_DATA[c].v[i]})),
+    backgroundColor:COMBO_BG[c], pointRadius:3, pointHoverRadius:6
+  }));
+  makeChart('chart-g1', g1ds, 'Distance (m)', 'Velocity (m/s)', 'G1 — Big Gun (Low Speed)');
+  // G2+G3 panel
+  const g2g3ds=COMBOS.filter(c=>!c.startsWith('G1')).map(c=>({
+    label:c, data:RAW_DATA[c].d.map((x,i)=>({x,y:RAW_DATA[c].v[i]})),
+    backgroundColor:COMBO_BG[c], pointRadius:3, pointHoverRadius:6
+  }));
+  makeChart('chart-g2g3', g2g3ds, 'Distance (m)', 'Velocity (m/s)', 'G2 & G3 — Medium Guns (High Speed)');
+}
+
+// ═══════════════════════════════════════════════════════════
+// SECTION 4 — BY BULLET
+// ═══════════════════════════════════════════════════════════
+function renderSection4(){
+  // B2 panel
+  const b2ds=COMBOS.filter(c=>c.endsWith('B2')).map(c=>({
+    label:c, data:RAW_DATA[c].d.map((x,i)=>({x,y:RAW_DATA[c].v[i]})),
+    backgroundColor:COMBO_BG[c], pointRadius:3, pointHoverRadius:6
+  }));
+  makeChart('chart-b2', b2ds, 'Distance (m)', 'Velocity (m/s)', 'Bullet B2 — All Guns');
+  const b3ds=COMBOS.filter(c=>c.endsWith('B3')).map(c=>({
+    label:c, data:RAW_DATA[c].d.map((x,i)=>({x,y:RAW_DATA[c].v[i]})),
+    backgroundColor:COMBO_BG[c], pointRadius:3, pointHoverRadius:6
+  }));
+  makeChart('chart-b3', b3ds, 'Distance (m)', 'Velocity (m/s)', 'Bullet B3 — All Guns');
+}
+
+// Intercept step 3+4 continue buttons to trigger render
+document.getElementById('s2').querySelector('.btn-cont').addEventListener('click',()=>{ markPillDone(2); renderSection3(); });
+document.getElementById('s3').querySelector('.btn-cont').addEventListener('click',()=>{ markPillDone(3); renderSection4(); });
+document.getElementById('s4').querySelector('.btn-cont').addEventListener('click',()=>{ markPillDone(4); });
+
+// ═══════════════════════════════════════════════════════════
+// SECTION 5 — MODEL FITTING
+// ═══════════════════════════════════════════════════════════
+function initSection5(){
+  markPillDone(5);
+  // Build tabs
+  const tabsEl=document.getElementById('combo-tabs');
+  COMBOS.forEach((c,i)=>{
+    const btn=document.createElement('button');
+    btn.className='ctab'+(i===0?' active':'');
+    btn.id='tab-'+c.replace('+','_');
+    btn.textContent=c;
+    btn.onclick=()=>showCombo(c);
+    tabsEl.appendChild(btn);
+  });
+  // Pre-compute all fits
+  COMBOS.forEach(combo=>{
+    fits[combo]={};
+    ['linear','poly2','exponential','poly5'].forEach(m=>{
+      fits[combo][m]=fitFor(RAW_DATA[combo].d, RAW_DATA[combo].v, m);
+    });
+  });
+  showCombo(COMBOS[0]);
+}
+
+function showCombo(combo){
+  activeCombo=combo;
+  // Update tab styles
+  COMBOS.forEach(c=>{
+    const t=document.getElementById('tab-'+c.replace('+','_'));
+    if(t){ t.classList.toggle('active',c===combo); }
+  });
+  // Render fitting panel
+  const panel=document.getElementById('fitting-panel');
+  const cid='fcht-'+combo.replace('+','_');
+  const sid='fstat-'+combo.replace('+','_');
+  const bid='fcbar-'+combo.replace('+','_');
+  panel.innerHTML=`
+<div class="chart-box"><canvas id="${cid}"></canvas></div>
+<div class="model-grid" id="mbtns-${combo.replace('+','_')}">
+  ${['linear','poly2','exponential','poly5'].map(m=>`
+  <div class="mbtn" id="mb-${combo.replace('+','_')}-${m}" onclick="selectModel('${combo}','${m}',this)">
+    <div class="mname">${MODEL_NAMES[m]}</div>
+    <div class="mform">${MODEL_FORMS[m]}</div>
+    <div class="mr2" id="mr2-${combo.replace('+','_')}-${m}">click to compute</div>
+  </div>`).join('')}
+</div>
+<div class="stats-panel" id="${sid}">
+  <p style="color:#94a3b8;font-size:.87rem">← Select a model above to see fit statistics and commentary.</p>
+</div>
+<div class="cbar" id="${bid}">
+  <label>My choice for ${combo}:</label>
+  <select id="sel-${combo.replace('+','_')}">
+    <option value="">-- choose a model --</option>
+    ${['linear','poly2','exponential','poly5'].map(m=>`<option value="${m}">${MODEL_NAMES[m]}</option>`).join('')}
+  </select>
+  <button class="btn-save ${choices[combo]?'saved':''}" onclick="saveChoice('${combo}')">
+    ${choices[combo]?'✓ Saved':'Save choice'}
+  </button>
+</div>`;
+
+  // Destroy old chart if exists
+  if(charts[combo]){ charts[combo].destroy(); delete charts[combo]; }
+  // Create scatter chart
+  const ctx=document.getElementById(cid).getContext('2d');
+  charts[combo]=new Chart(ctx,{
+    type:'scatter',
+    data:{datasets:[{
+      label:combo+' data',
+      data:RAW_DATA[combo].d.map((x,i)=>({x,y:RAW_DATA[combo].v[i]})),
+      backgroundColor:COMBO_BG[combo],
+      pointRadius:4, pointHoverRadius:6, order:1
+    }]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      animation:{duration:300},
+      plugins:{
+        title:{display:true,text:combo+' — select a model below',font:{size:13}},
+        legend:{position:'top',labels:{boxWidth:10,font:{size:11}}}
+      },
+      scales:{
+        x:{title:{display:true,text:'Distance (m)'},grid:{color:'#f0f0f0'}},
+        y:{title:{display:true,text:'Velocity (m/s)'},grid:{color:'#f0f0f0'}}
+      }
+    }
+  });
+
+  // Restore previously selected model if any
+  if(choices[combo]) selectModel(combo, choices[combo], document.getElementById('mb-'+combo.replace('+','_')+'-'+choices[combo]));
+  // Restore select value
+  const sel=document.getElementById('sel-'+combo.replace('+','_'));
+  if(sel&&choices[combo]) sel.value=choices[combo];
+}
+
+function selectModel(combo, model, btnEl){
+  if(!btnEl) return;
+  // Update button styles
+  document.querySelectorAll(`#mbtns-${combo.replace('+','_')} .mbtn`).forEach(b=>b.classList.remove('sel'));
+  btnEl.classList.add('sel');
+
+  const {trainR2,testR2,predict}=fits[combo][model];
+  // Update R² badge on button
+  const r2el=document.getElementById('mr2-'+combo.replace('+','_')+'-'+model);
+  if(r2el) r2el.textContent=`R² ${trainR2.toFixed(3)} | Test ${testR2.toFixed(3)}`;
+
+  // Update chart with fitted curve
+  const chart=charts[combo];
+  const dArr=RAW_DATA[combo].d;
+  const dMin=Math.min(...dArr)*0.9, dMax=Math.max(...dArr)*1.05;
+  const dLine=linspace(dMin,dMax,250);
+  const vLine=dLine.map(x=>Math.max(0,predict(x)));
+  // Remove old fit line if present
+  if(chart.data.datasets.length>1) chart.data.datasets.splice(1);
+  chart.data.datasets.push({
+    type:'line', label:MODEL_NAMES[model],
+    data:dLine.map((x,i)=>({x,y:vLine[i]})),
+    borderColor:MODEL_COLORS[model], borderWidth:2.5,
+    pointRadius:0, fill:false, order:0
+  });
+  chart.options.plugins.title.text=combo+' — '+MODEL_NAMES[model];
+  chart.update();
+
+  // Update stats panel
+  const cmt=getComment(model,trainR2,testR2);
+  const sid='fstat-'+combo.replace('+','_');
+  document.getElementById(sid).innerHTML=`
+<div class="stats-row">
+  <div class="sbox"><span class="slabel">Training R²</span><span class="sval ${r2Class(trainR2)}">${trainR2.toFixed(3)}</span></div>
+  <div class="sbox"><span class="slabel">Test R²</span><span class="sval ${r2Class(testR2)}">${testR2.toFixed(3)}</span></div>
+  <div class="sbox"><span class="slabel">Train−Test gap</span><span class="sval ${r2Class(1-Math.abs(trainR2-testR2)*5)}">${(trainR2-testR2).toFixed(3)}</span></div>
+  <div class="sbox"><span class="slabel">Parameters</span><span class="sval">${PARAM_GUIDE[model]}</span></div>
+</div>
+<div class="cmt ${cmt.cls}">${cmt.icon} ${cmt.msg}</div>`;
+
+  // Sync select dropdown
+  const sel=document.getElementById('sel-'+combo.replace('+','_'));
+  if(sel) sel.value=model;
+}
+
+function saveChoice(combo){
+  const sel=document.getElementById('sel-'+combo.replace('+','_'));
+  if(!sel||!sel.value){ alert('Please select a model first.'); return; }
+  choices[combo]=sel.value;
+  // Mark tab as saved
+  const tab=document.getElementById('tab-'+combo.replace('+','_'));
+  if(tab) tab.classList.add('saved');
+  // Update save button
+  const btn=document.querySelector(`#fcbar-${combo.replace('+','_')} .btn-save`);
+  if(btn){ btn.textContent='✓ Saved'; btn.classList.add('saved'); }
+  // Update progress note
+  const done=COMBOS.filter(c=>choices[c]).length;
+  document.getElementById('choices-progress').textContent=done+' / 6 combinations decided';
+  // Unlock submit when all 6 are done
+  if(done===6){
+    unlock(6,'s6','pill-6');
+    markPillDone(5);
+    buildSummaryTable();
+    document.getElementById('pill-6').classList.add('active');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// SECTION 6 — SUBMIT
+// ═══════════════════════════════════════════════════════════
+function buildSummaryTable(){
+  const tbody=document.getElementById('summary-body');
+  tbody.innerHTML='';
+  COMBOS.forEach(combo=>{
+    const mdl=choices[combo]||'—';
+    const ft=fits[combo]&&fits[combo][mdl];
+    const trR2=ft?ft.trainR2.toFixed(3):'—';
+    const tsR2=ft?ft.testR2.toFixed(3):'—';
+    const verdict=ft?getVerdictBadge(mdl,ft.trainR2,ft.testR2):'—';
+    tbody.insertAdjacentHTML('beforeend',`<tr><td><strong>${combo}</strong></td><td>${MODEL_NAMES[mdl]||mdl}</td><td>${trR2}</td><td>${tsR2}</td><td>${verdict}</td></tr>`);
+  });
+}
+
+function getVerdictBadge(model,trR2,tsR2){
+  const gap=trR2-tsR2;
+  if(trR2<0.05) return '<span class="badge bw">No trend</span>';
+  if(model==='exponential') return '<span class="badge bp">⭐ Physics-based</span>';
+  if(gap>0.06) return '<span class="badge" style="background:#fef2f2;color:#b91c1c">Overfits</span>';
+  return '<span class="badge bs">✓ Good fit</span>';
+}
+
+function submitChoices(){
+  buildSummaryTable();
+  document.getElementById('insight-panel').style.display='block';
+  document.getElementById('insight-panel').scrollIntoView({behavior:'smooth'});
+  markPillDone(6);
+  document.querySelector('.btn-submit').textContent='✓ Submitted';
+  document.querySelector('.btn-submit').style.background='#15803d';
+}
+
+// ═══════════════════════════════════════════════════════════
+// CHART HELPER
+// ═══════════════════════════════════════════════════════════
+function makeChart(id, datasets, xLabel, yLabel, title){
+  const existing=Chart.getChart(id);
+  if(existing) existing.destroy();
+  new Chart(document.getElementById(id),{
+    type:'scatter',
+    data:{datasets},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        title:{display:true,text:title,font:{size:13}},
+        legend:{position:'top',labels:{boxWidth:10,font:{size:10}}}
+      },
+      scales:{
+        x:{title:{display:true,text:xLabel},grid:{color:'#f0f0f0'}},
+        y:{title:{display:true,text:yLabel},grid:{color:'#f0f0f0'}}
+      }
+    }
+  });
+}
+</script>
+</body>
+</html>

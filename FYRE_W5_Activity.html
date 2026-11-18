@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FYRE Week 5 — PBEE Pipeline Activity</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#f0f4f8;color:#1e293b;line-height:1.5}
+.app{max-width:1180px;margin:0 auto;padding:1rem 1.25rem 3rem}
+
+.oq{background:linear-gradient(135deg,#1e3a5f,#1d4ed8);color:#fff;border-radius:14px;padding:1.5rem 2rem;margin-bottom:1.5rem}
+.oq h1{font-size:1.3rem;margin-bottom:.4rem}
+.oq p{opacity:.9;font-size:.9rem;line-height:1.6;max-width:860px}
+.oq .pred-row{display:flex;align-items:center;gap:1rem;margin-top:1rem;flex-wrap:wrap}
+.oq label{font-size:.88rem;opacity:.9}
+.struct-sel{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.8rem}
+.struct-sel span{font-size:.85rem;opacity:.85;padding-top:.35rem}
+.ssbtn{padding:.35rem .9rem;border:2px solid rgba(255,255,255,.5);border-radius:8px;background:rgba(255,255,255,.12);color:#fff;cursor:pointer;font-size:.82rem;font-weight:700;transition:all .15s}
+.ssbtn.active{background:#fbbf24;border-color:#fbbf24;color:#1e293b}
+.pred-input{padding:.45rem .9rem;border-radius:8px;border:2px solid rgba(255,255,255,.4);background:rgba(255,255,255,.12);color:#fff;font-size:1rem;font-weight:700;width:90px;text-align:center}
+.pred-input::placeholder{color:rgba(255,255,255,.5);font-weight:400}
+.pred-btn{padding:.45rem 1.1rem;background:#fbbf24;color:#1e293b;border:none;border-radius:8px;font-weight:700;font-size:.88rem;cursor:pointer}
+.pred-locked{background:rgba(255,255,255,.15);border-radius:8px;padding:.4rem .9rem;font-size:.88rem;font-style:italic;opacity:.85;display:none}
+
+.level{background:#fff;border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.07);margin-bottom:1.25rem;overflow:hidden;transition:opacity .3s}
+.level.locked{opacity:.45;pointer-events:none}
+.level-hdr{display:flex;align-items:center;gap:.9rem;padding:1rem 1.4rem;border-bottom:1px solid #e2e8f0;cursor:pointer;user-select:none}
+.lnum{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.9rem;flex-shrink:0}
+.lnum.active{background:#1d4ed8;color:#fff}
+.lnum.done{background:#16a34a;color:#fff}
+.lnum.locked{background:#cbd5e1;color:#94a3b8}
+.level-hdr h2{font-size:1rem;font-weight:700;flex:1}
+.badge{font-size:.72rem;font-weight:700;padding:.2rem .6rem;border-radius:20px}
+.badge.active{background:#dbeafe;color:#1d4ed8}
+.badge.done{background:#dcfce7;color:#16a34a}
+.badge.locked{background:#f1f5f9;color:#94a3b8}
+.level-body{padding:1.3rem 1.4rem}
+.level-summary{background:#f0fdf4;border-left:4px solid #16a34a;border-radius:0 8px 8px 0;padding:.8rem 1rem;margin-bottom:1rem;font-size:.82rem;line-height:1.6;display:none}
+.level-summary.show{display:block}
+
+.ctrl-row{display:flex;align-items:center;gap:.6rem;margin-bottom:.45rem}
+.ctrl-row label{font-size:.8rem;min-width:90px;font-weight:600;color:#374151}
+input[type=range]{flex:1;accent-color:#1d4ed8;cursor:pointer}
+.cv{font-size:.8rem;font-weight:700;color:#1e3a5f;min-width:52px;text-align:right}
+.ctrl-num{width:48px;padding:.22rem .4rem;border:1px solid #d1d5db;border-radius:5px;font-size:.8rem;text-align:center}
+
+.combo-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+@media(max-width:760px){.combo-grid{grid-template-columns:1fr}}
+.combo-card{border:2px solid #e2e8f0;border-radius:10px;padding:.9rem;transition:border-color .2s}
+.chart-s{position:relative;height:160px;margin:.4rem 0}
+.chart-m{position:relative;height:220px;margin:.5rem 0}
+.chart-l{position:relative;height:280px;margin:.6rem 0}
+.model-btns{display:flex;gap:.4rem;flex-wrap:wrap;margin:.45rem 0}
+.mbtn{padding:.3rem .65rem;border:1.5px solid #d1d5db;border-radius:7px;background:#fff;cursor:pointer;font-size:.75rem;font-weight:600;transition:all .15s}
+.mbtn:hover{border-color:#1d4ed8;color:#1d4ed8}
+.mbtn.active{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+.fit-stats{font-size:.74rem;color:#64748b;margin:.35rem 0;line-height:1.6;min-height:1.4em}
+.fit-stats span{font-weight:700;color:#1e293b}
+.comment{font-size:.75rem;border-radius:6px;padding:.35rem .6rem;margin-top:.35rem;line-height:1.5;min-height:1em}
+.comment.good{background:#dcfce7;color:#166534}
+.comment.warn{background:#fef9c3;color:#854d0e}
+.comment.bad{background:#fee2e2;color:#991b1b}
+
+.lock-btn{margin-top:1.1rem;padding:.6rem 1.4rem;background:#1d4ed8;color:#fff;border:none;border-radius:9px;font-size:.88rem;font-weight:700;cursor:pointer;transition:background .15s}
+.lock-btn:hover{background:#1e40af}
+.lock-btn:disabled{background:#94a3b8;cursor:default}
+
+.two-col{display:grid;grid-template-columns:270px 1fr;gap:1.1rem;align-items:start}
+.two-col>div{min-width:0}
+@media(max-width:820px){.two-col{grid-template-columns:1fr}}
+
+.haz-chart-row{display:flex;gap:.8rem;overflow-x:auto;padding-bottom:.5rem;-webkit-overflow-scrolling:touch}
+.haz-chart-row>div{flex:0 0 320px;min-width:280px}
+.ig-chart-row{display:flex;gap:.8rem;overflow-x:auto;padding-bottom:.5rem;-webkit-overflow-scrolling:touch;margin-top:.6rem}
+.ig-chart-row>div{flex:0 0 260px;min-width:220px}
+
+.toggle-row{display:flex;gap:.5rem;margin-bottom:.8rem}
+.tbtn{flex:1;padding:.4rem;border:1.5px solid #d1d5db;border-radius:8px;background:#fff;cursor:pointer;font-size:.78rem;font-weight:700;text-align:center;transition:all .15s}
+.tbtn.active{background:#7c3aed;color:#fff;border-color:#7c3aed}
+.frag-class-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+@media(max-width:820px){.frag-class-grid{grid-template-columns:1fr}}
+.frag-card{border:2px solid #e2e8f0;border-radius:10px;padding:.9rem}
+.frag-card h4{font-size:.82rem;font-weight:700;margin-bottom:.5rem}
+.frag-scatter{position:relative;height:220px;margin:.4rem 0}
+.ds-legend{display:flex;gap:.6rem;font-size:.7rem;margin-bottom:.4rem;flex-wrap:wrap;align-items:center}
+.ds-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:.2rem}
+
+.risk-tbl{width:100%;border-collapse:collapse;font-size:.8rem;margin-top:.6rem}
+.risk-tbl th{background:#1e3a5f;color:#fff;padding:.38rem .65rem;text-align:center}
+.risk-tbl th:first-child{text-align:left}
+.risk-tbl td{padding:.38rem .65rem;border-bottom:1px solid #e2e8f0;text-align:center}
+.risk-tbl td:first-child{text-align:left;font-weight:600}
+.h0{background:#fff}.h1{background:#fef9c3}.h2{background:#fde68a}.h3{background:#fca5a5}.h4{background:#ef4444;color:#fff;font-weight:700}
+
+.answer-box{background:linear-gradient(135deg,#064e3b,#065f46);color:#fff;border-radius:12px;padding:1.3rem 1.6rem;margin-top:1.1rem}
+.answer-box h3{font-size:1.1rem;margin-bottom:.5rem}
+.answer-row{display:flex;gap:2rem;flex-wrap:wrap;margin-top:.8rem}
+.answer-card{background:rgba(255,255,255,.12);border-radius:9px;padding:.8rem 1.2rem;text-align:center;min-width:140px}
+.answer-card .val{font-size:1.8rem;font-weight:800;margin:.2rem 0}
+.answer-card .lbl{font-size:.75rem;opacity:.85}
+.callout{background:#eff6ff;border-left:4px solid #1d4ed8;border-radius:0 8px 8px 0;padding:.65rem .9rem;margin:.7rem 0;font-size:.82rem;color:#1e3a5f;line-height:1.55}
+.prob-pill{display:inline-block;border-radius:6px;padding:.22rem .55rem;font-size:.77rem;font-weight:700;margin:.15rem}
+
+.restart-bar{text-align:center;padding:1.5rem 0 2.5rem}
+.restart-btn{padding:.7rem 2rem;background:#dc2626;color:#fff;border:none;border-radius:10px;font-size:.95rem;font-weight:700;cursor:pointer;transition:background .15s}
+.restart-btn:hover{background:#b91c1c}
+
+</style>
+</head>
+<body>
+<div class="app">
+<div class="oq">
+  <h1>&#127959; FYRE Week 5 — PBEE Pipeline Activity (Gun G1)</h1>
+  <p>Think of the Jenga tower you designed last week. Gun G1 is fired from anywhere in the room — bullet and distance are random. <strong>What is the probability your tower collapses</strong> (complete failure = DS2)?</p>
+  <p style="font-size:.82rem;opacity:.8;margin-top:.4rem">Work through all four levels to build the full PBEE pipeline: Hazard &#8594; Fragility &#8594; Risk &#8594; Answer.</p>
+  <div class="struct-sel">
+    <span>My tower design:</span>
+    <button class="ssbtn" id="ssTS" onclick="setMyStruct('TS')">Tall &amp; Slender (TS)</button>
+    <button class="ssbtn" id="ssSR" onclick="setMyStruct('SR')">Short Rectangular (SR)</button>
+    <button class="ssbtn" id="ssSN" onclick="setMyStruct('SN')">Short Non-Rect (SN)</button>
+    <button class="ssbtn" id="ssPL" onclick="setMyStruct('PL')">Pillar (PL)</button>
+  </div>
+  <div class="pred-row" id="predRow" style="display:none">
+    <label>My collapse probability prediction:</label>
+    <input class="pred-input" type="number" id="predInput" min="0" max="100" placeholder="0-100" />
+    <span style="font-size:.88rem;opacity:.8">%</span>
+    <button class="pred-btn" onclick="lockPrediction()">Lock in &rarr;</button>
+    <span class="pred-locked" id="predLocked"></span>
+  </div>
+</div>
+
+<div class="container">
+
+<div id="level1" class="level">
+  <div class="level-hdr">
+    <div class="lnum active">1</div>
+    <h2>Level 1 — Velocity-Distance Regression</h2>
+    <div class="badge active">Active</div>
+  </div>
+  <div class="level-body">
+    
+<div class="level-summary" id="sum1"></div>
+<p style="font-size:.82rem;color:#64748b;margin-bottom:.9rem">
+  For each gun &times; bullet combination, examine the scatter and choose the model that best describes velocity vs. distance.
+  Watch the <strong>Train R&sup2;</strong> (fit quality) and <strong>Test R&sup2;</strong> (generalisation).
+</p>
+<div class="combo-grid">
+    <div class="combo-card" id="card_G1B2">
+      <h4 style="color:#1e40af">&#9679; G1+B2</h4>
+      <div class="chart-s"><canvas id="chart_G1B2"></canvas></div>
+      <div class="model-btns">
+        <button class="mbtn" onclick="setModel('G1+B2','linear',this)">Linear</button>
+        <button class="mbtn" onclick="setModel('G1+B2','poly2',this)">Degree-2</button>
+        <button class="mbtn" onclick="setModel('G1+B2','exp',this)">Exponential</button>
+        <button class="mbtn" onclick="setModel('G1+B2','poly5',this)">Complex (deg 5)</button>
+      </div>
+      <div class="fit-stats" id="stats_G1B2"><em style="color:#94a3b8">Select a model above to fit</em></div>
+      <div class="comment" id="cmt_G1B2"></div>
+    </div>
+    <div class="combo-card" id="card_G1B3">
+      <h4 style="color:#60a5fa">&#9679; G1+B3</h4>
+      <div class="chart-s"><canvas id="chart_G1B3"></canvas></div>
+      <div class="model-btns">
+        <button class="mbtn" onclick="setModel('G1+B3','linear',this)">Linear</button>
+        <button class="mbtn" onclick="setModel('G1+B3','poly2',this)">Degree-2</button>
+        <button class="mbtn" onclick="setModel('G1+B3','exp',this)">Exponential</button>
+        <button class="mbtn" onclick="setModel('G1+B3','poly5',this)">Complex (deg 5)</button>
+      </div>
+      <div class="fit-stats" id="stats_G1B3"><em style="color:#94a3b8">Select a model above to fit</em></div>
+      <div class="comment" id="cmt_G1B3"></div>
+    </div>
+</div>
+<button class="lock-btn" id="lock1btn" onclick="lockLevel1()">Lock in my 2 G1 models &rarr; Proceed to Level 2</button>
+
+  </div>
+</div>
+
+<div id="level2" class="level locked">
+  <div class="level-hdr">
+    <div class="lnum locked">2</div>
+    <h2>Level 2 — Hazard Curve (G1)</h2>
+    <div class="badge locked">Locked</div>
+  </div>
+  <div class="level-body">
+    <div class="level-summary" id="sum2"></div>
+<p style="font-size:.82rem;color:#64748b;margin-bottom:.9rem">
+  Using your Level 1 G1 models, we simulate 3 000 random shots (random distance + bullet type)
+  to build <strong>H(v*) = P(V &ge; v* | G1)</strong>. Adjust the triangular distance distribution
+  and bullet counts to explore how they shape the curve.
+</p>
+<div class="two-col">
+  <div>
+    <div style="font-size:.8rem;font-weight:700;color:#1e3a5f;margin-bottom:.5rem;text-transform:uppercase;letter-spacing:.04em">Bullet counts</div>
+    <div class="ctrl-row">
+      <label>B2 count</label><input class="ctrl-num" type="number" id="nb2" min="1" max="20" value="2" oninput="recomputeHazard()">
+      <label style="margin-left:.5rem">B3 count</label><input class="ctrl-num" type="number" id="nb3" min="1" max="20" value="3" oninput="recomputeHazard()">
+    </div>
+    <div style="font-size:.8rem;font-weight:700;color:#1e3a5f;margin:.7rem 0 .4rem;text-transform:uppercase;letter-spacing:.04em">Triangular distance (a, c, b)</div>
+    <div class="ctrl-row"><label>Min a (m)</label><input type="range" id="ta" min="0.5" max="4" step="0.1" value="2" oninput="recomputeHazard()"><span class="cv" id="vta">2.0</span></div>
+    <div class="ctrl-row"><label>Mode c (m)</label><input type="range" id="tc" min="1" max="12" step="0.5" value="5" oninput="recomputeHazard()"><span class="cv" id="vtc">5.0</span></div>
+    <div class="ctrl-row"><label>Max b (m)</label><input type="range" id="tb" min="4" max="20" step="0.5" value="14" oninput="recomputeHazard()"><span class="cv" id="vtb">14.0</span></div>
+    <div style="margin-top:.9rem;font-size:.78rem;color:#64748b">3 000 MC samples per run. G1 only: G2 and G3 share your Level 1 models for the final risk step.</div>
+  </div>
+  <div>
+    <div style="font-size:.8rem;font-weight:700;color:#1e3a5f;margin-bottom:.5rem">Hazard curve H(v*) = P(V &ge; v*) for Gun G1</div>
+    <div class="haz-chart-row">
+      <div><div class="chart-m"><canvas id="hcG1"></canvas></div></div>
+    </div>
+  </div>
+</div>
+<button class="lock-btn" id="lock2btn" onclick="lockLevel2()">Lock in my hazard curve &rarr; Proceed to Level 3</button>
+
+  </div>
+</div>
+
+<div id="level3" class="level locked">
+  <div class="level-hdr">
+    <div class="lnum locked">3</div>
+    <h2>Level 3 — Fragility Model</h2>
+    <div class="badge locked">Locked</div>
+  </div>
+  <div class="level-body">
+    <div class="level-summary" id="sum3"></div>
+<p style="font-size:.82rem;color:#64748b;margin-bottom:.9rem">
+  Each dot is an <strong>empirical failure probability</strong> from a stripe of 2 000 G1 impact tests at that velocity level.
+  Slide <strong>Median</strong> and <strong>Dispersion</strong> until the lognormal S-curve passes through the dots.
+</p>
+<div class="toggle-row">
+  <button class="tbtn active" id="tbPooled" onclick="setFragMode('pooled')">Pooled (one model)</button>
+  <button class="tbtn" id="tbByClass" onclick="setFragMode('byclass')">By structure class</button>
+</div>
+
+<!-- Pooled panel -->
+<div id="panelPooled">
+  <div class="ds-legend" style="margin-bottom:.6rem">
+    <span><span class="ds-dot" style="background:#f59e0b"></span>Empirical P(DS&ge;1) — all classes</span>
+    <span><span class="ds-dot" style="background:transparent;border:2px solid #ef4444;width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:.2rem"></span>Empirical P(DS&ge;2) — all classes</span>
+    <span style="color:#64748b">(n=2 000 per stripe per class, G1)</span>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem">
+    <div>
+      <div class="frag-scatter" style="height:260px"><canvas id="fragPrevPooled"></canvas></div>
+    </div>
+    <div>
+      <div style="font-size:.78rem;font-weight:700;color:#f59e0b;margin-bottom:.4rem;text-transform:uppercase">DS&ge;1 — Slight damage</div>
+      <div class="ctrl-row"><label>Median (m/s)</label><input type="range" id="pth1" min="0.05" max="5" step="0.05" value="0.5" oninput="updFragPooled()"><span class="cv" id="pvth1">0.50</span></div>
+      <div class="ctrl-row"><label>Dispersion</label><input type="range" id="pbe1" min="0.05" max="2.5" step="0.01" value="0.1" oninput="updFragPooled()"><span class="cv" id="pvbe1">0.10</span></div>
+      <div style="font-size:.78rem;font-weight:700;color:#ef4444;margin:.8rem 0 .4rem;text-transform:uppercase">DS&ge;2 — Collapse</div>
+      <div class="ctrl-row"><label>Median (m/s)</label><input type="range" id="pth2" min="0.05" max="5" step="0.05" value="0.5" oninput="updFragPooled()"><span class="cv" id="pvth2">0.50</span></div>
+      <div class="ctrl-row"><label>Dispersion</label><input type="range" id="pbe2" min="0.05" max="2.5" step="0.01" value="0.1" oninput="updFragPooled()"><span class="cv" id="pvbe2">0.10</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- By-class panel -->
+<div id="panelByClass" style="display:none">
+  <div class="frag-class-grid">
+    <div class="frag-card">
+      <h4 style="color:#1e40af">&#9679; TS &mdash; Tall & Slender</h4>
+      <div class="ds-legend">
+        <span><span class="ds-dot" style="background:#f59e0b"></span>Empirical P(DS&ge;1)</span>
+        <span><span class="ds-dot" style="background:#ef4444"></span>Empirical P(DS&ge;2)</span>
+        <span style="color:#64748b">(n=2 000 per stripe, G1)</span>
+      </div>
+      <div class="frag-scatter"><canvas id="fs_TS"></canvas></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:.5rem">
+        <div>
+          <div style="font-size:.73rem;font-weight:700;color:#f59e0b;margin-bottom:.3rem">DS&ge;1 — Slight damage</div>
+          <div class="ctrl-row"><label>Median (m/s)</label><input type="range" id="bc_TS_th1" min="0.05" max="5" step="0.05" value="0.5" oninput="updFragByClass()"><span class="cv" id="bc_TS_vth1">0.50</span></div>
+          <div class="ctrl-row"><label>Dispersion</label><input type="range" id="bc_TS_be1" min="0.05" max="2.5" step="0.01" value="0.1" oninput="updFragByClass()"><span class="cv" id="bc_TS_vbe1">0.10</span></div>
+        </div>
+        <div>
+          <div style="font-size:.73rem;font-weight:700;color:#ef4444;margin-bottom:.3rem">DS&ge;2 — Collapse</div>
+          <div class="ctrl-row"><label>Median (m/s)</label><input type="range" id="bc_TS_th2" min="0.05" max="5" step="0.05" value="0.5" oninput="updFragByClass()"><span class="cv" id="bc_TS_vth2">0.50</span></div>
+          <div class="ctrl-row"><label>Dispersion</label><input type="range" id="bc_TS_be2" min="0.05" max="2.5" step="0.01" value="0.1" oninput="updFragByClass()"><span class="cv" id="bc_TS_vbe2">0.10</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="frag-card">
+      <h4 style="color:#991b1b">&#9679; SR &mdash; Short Rectangular</h4>
+      <div class="ds-legend">
+        <span><span class="ds-dot" style="background:#f59e0b"></span>Empirical P(DS&ge;1)</span>
+        <span><span class="ds-dot" style="background:#ef4444"></span>Empirical P(DS&ge;2)</span>
+        <span style="color:#64748b">(n=2 000 per stripe, G1)</span>
+      </div>
+      <div class="frag-scatter"><canvas id="fs_SR"></canvas></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:.5rem">
+        <div>
+          <div style="font-size:.73rem;font-weight:700;color:#f59e0b;margin-bottom:.3rem">DS&ge;1 — Slight damage</div>
+          <div class="ctrl-row"><label>Median (m/s)</label><input type="range" id="bc_SR_th1" min="0.05" max="5" step="0.05" value="0.5" oninput="updFragByClass()"><span class="cv" id="bc_SR_vth1">0.50</span></div>
+          <div class="ctrl-row"><label>Dispersion</label><input type="range" id="bc_SR_be1" min="0.05" max="2.5" step="0.01" value="0.1" oninput="updFragByClass()"><span class="cv" id="bc_SR_vbe1">0.10</span></div>
+        </div>
+        <div>
+          <div style="font-size:.73rem;font-weight:700;color:#ef4444;margin-bottom:.3rem">DS&ge;2 — Collapse</div>
+          <div class="ctrl-row"><label>Median (m/s)</label><input type="range" id="bc_SR_th2" min="0.05" max="5" step="0.05" value="0.5" oninput="updFragByClass()"><span class="cv" id="bc_SR_vth2">0.50</span></div>
+          <div class="ctrl-row"><label>Dispersion</label><input type="range" id="bc_SR_be2" min="0.05" max="2.5" step="0.01" value="0.1" oninput="updFragByClass()"><span class="cv" id="bc_SR_vbe2">0.10</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="frag-card">
+      <h4 style="color:#166534">&#9679; SN &mdash; Short Non-Rect</h4>
+      <div class="ds-legend">
+        <span><span class="ds-dot" style="background:#f59e0b"></span>Empirical P(DS&ge;1)</span>
+        <span><span class="ds-dot" style="background:#ef4444"></span>Empirical P(DS&ge;2)</span>
+        <span style="color:#64748b">(n=2 000 per stripe, G1)</span>
+      </div>
+      <div class="frag-scatter"><canvas id="fs_SN"></canvas></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:.5rem">
+        <div>
+          <div style="font-size:.73rem;font-weight:700;color:#f59e0b;margin-bottom:.3rem">DS&ge;1 — Slight damage</div>
+          <div class="ctrl-row"><label>Median (m/s)</label><input type="range" id="bc_SN_th1" min="0.05" max="5" step="0.05" value="0.5" oninput="updFragByClass()"><span class="cv" id="bc_SN_vth1">0.50</span></div>
+          <div class="ctrl-row"><label>Dispersion</label><input type="range" id="bc_SN_be1" min="0.05" max="2.5" step="0.01" value="0.1" oninput="updFragByClass()"><span class="cv" id="bc_SN_vbe1">0.10</span></div>
+        </div>
+        <div>
+          <div style="font-size:.73rem;font-weight:700;color:#ef4444;margin-bottom:.3rem">DS&ge;2 — Collapse</div>
+          <div class="ctrl-row"><label>Median (m/s)</label><input type="range" id="bc_SN_th2" min="0.05" max="5" step="0.05" value="0.5" oninput="updFragByClass()"><span class="cv" id="bc_SN_vth2">0.50</span></div>
+          <div class="ctrl-row"><label>Dispersion</label><input type="range" id="bc_SN_be2" min="0.05" max="2.5" step="0.01" value="0.1" oninput="updFragByClass()"><span class="cv" id="bc_SN_vbe2">0.10</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="frag-card">
+      <h4 style="color:#7c3aed">&#9679; PL &mdash; Pillar</h4>
+      <div class="ds-legend">
+        <span><span class="ds-dot" style="background:#f59e0b"></span>Empirical P(DS&ge;1)</span>
+        <span><span class="ds-dot" style="background:#ef4444"></span>Empirical P(DS&ge;2)</span>
+        <span style="color:#64748b">(n=2 000 per stripe, G1)</span>
+      </div>
+      <div class="frag-scatter"><canvas id="fs_PL"></canvas></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:.5rem">
+        <div>
+          <div style="font-size:.73rem;font-weight:700;color:#f59e0b;margin-bottom:.3rem">DS&ge;1 — Slight damage</div>
+          <div class="ctrl-row"><label>Median (m/s)</label><input type="range" id="bc_PL_th1" min="0.05" max="5" step="0.05" value="0.5" oninput="updFragByClass()"><span class="cv" id="bc_PL_vth1">0.50</span></div>
+          <div class="ctrl-row"><label>Dispersion</label><input type="range" id="bc_PL_be1" min="0.05" max="2.5" step="0.01" value="0.1" oninput="updFragByClass()"><span class="cv" id="bc_PL_vbe1">0.10</span></div>
+        </div>
+        <div>
+          <div style="font-size:.73rem;font-weight:700;color:#ef4444;margin-bottom:.3rem">DS&ge;2 — Collapse</div>
+          <div class="ctrl-row"><label>Median (m/s)</label><input type="range" id="bc_PL_th2" min="0.05" max="5" step="0.05" value="0.5" oninput="updFragByClass()"><span class="cv" id="bc_PL_vth2">0.50</span></div>
+          <div class="ctrl-row"><label>Dispersion</label><input type="range" id="bc_PL_be2" min="0.05" max="2.5" step="0.01" value="0.1" oninput="updFragByClass()"><span class="cv" id="bc_PL_vbe2">0.10</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<button class="lock-btn" id="lock3btn" onclick="lockLevel3()">Lock in my fragility model &rarr; Proceed to Level 4</button>
+
+  </div>
+</div>
+
+<div id="level4" class="level locked">
+  <div class="level-hdr">
+    <div class="lnum locked">4</div>
+    <h2>Level 4 — Risk & Answer</h2>
+    <div class="badge locked">Locked</div>
+  </div>
+  <div class="level-body">
+    <div class="level-summary" id="sum4"></div>
+<p style="font-size:.82rem;color:#64748b;margin-bottom:.9rem">
+  P(DS &ge; dsi | G1) = &int; P(DS &ge; dsi | v) &middot; |dH/dv| dv &mdash; the PBEE integral over your G1 hazard and fragility.
+</p>
+<div class="two-col">
+  <div>
+    <div style="font-size:.8rem;font-weight:700;color:#1e3a5f;margin-bottom:.6rem;text-transform:uppercase;letter-spacing:.04em">Structure class</div>
+    <div id="structBtns" style="display:flex;flex-direction:column;gap:.4rem;margin-bottom:.9rem"></div>
+    <div class="callout" id="riskNote">Computing&hellip;</div>
+    <table class="risk-tbl" id="riskTbl">
+      <thead><tr><th>Structure</th><th>P(DS&ge;1)</th><th>P(Collapse)</th></tr></thead>
+      <tbody id="riskBody"></tbody>
+    </table>
+  </div>
+  <div>
+    <div style="font-size:.8rem;font-weight:700;margin-bottom:.5rem;color:#1e3a5f">Collapse risk P(DS&ge;2 | G1, structure class)</div>
+    <div class="chart-l"><canvas id="collapseRisk"></canvas></div>
+    <div style="font-size:.8rem;font-weight:700;margin:.8rem 0 .3rem;color:#1e3a5f">PBEE integrand for selected structure (G1)</div>
+    <div class="ig-chart-row">
+      <div><div class="chart-m"><canvas id="igG1"></canvas></div></div>
+    </div>
+  </div>
+</div>
+<div class="answer-box" id="answerBox" style="display:none">
+  <h3>&#127881; Answer &mdash; Collapse Probability for Your Tower</h3>
+  <p style="font-size:.88rem;opacity:.9;margin-bottom:.5rem" id="answerQ"></p>
+  <div class="answer-row" id="answerRow"></div>
+  <p style="font-size:.82rem;opacity:.85;margin-top:.9rem" id="answerExpl"></p>
+</div>
+
+  </div>
+</div>
+</div>
+
+<div class="restart-bar">
+  <button class="restart-btn" onclick="restartAll()">&#8635; Restart — reset all decisions</button>
+</div>
+
+<script>
+
+const DATA      = {"G1":{"B2":[[11.722,1.4584],[6.864,1.6678],[12.95,1.2214],[10.612,1.8521],[1.866,2.2796],[14.647,1.146],[11.537,1.7196],[11.898,1.8361],[2.358,2.2394],[7.031,1.8468],[5.877,2.0828],[13.938,1.4938],[9.836,1.5063],[12.43,1.3859],[6.93,2.0354],[3.795,2.353],[8.541,1.6985],[1.425,2.5613],[12.501,1.2612],[9.659,1.615],[11.492,1.4568],[5.641,2.0917],[14.575,1.2015],[13.45,1.3876],[11.787,1.5878],[3.322,2.3616],[7.267,1.931],[1.135,2.6417],[2.737,2.4087],[10.404,1.4913],[11.299,1.5426],[14.529,1.2495],[5.224,2.4836],[5.872,2.2992],[7.309,1.9319],[3.247,2.2033],[2.384,2.2468],[7.398,2.0504],[3.79,2.3214],[10.212,1.6592],[6.839,1.6718],[12.574,1.5102],[10.654,1.6161],[5.029,1.9429],[12.568,1.3508],[12.169,1.4644],[6.118,2.0083],[4.681,2.1145],[10.396,1.5676],[2.526,2.3881],[3.399,2.3511],[0.607,3.0464],[11.91,1.1844],[10.14,1.573],[10.725,1.5744],[11.821,1.4966],[7.154,1.8338],[8.747,1.5038],[2.527,2.5015],[2.161,2.8547],[10.192,1.4139],[7.331,2.0048],[8.696,1.6906],[11.592,1.4727],[9.703,1.5094],[8.527,1.7055],[8.609,1.9351],[4.907,2.2397],[0.947,3.053],[6.832,2.1128],[3.611,2.3777],[6.424,2.2611],[12.874,1.4285],[3.892,2.4152],[1.345,2.5393],[4.58,2.1881],[4.757,2.0384],[10.098,1.7392],[8.577,1.5898],[11.867,1.552],[10.133,1.5795],[6.393,2.1635],[12.303,1.5114],[2.921,2.7583],[0.829,2.8362],[1.806,2.2357],[10.974,1.523],[7.197,1.716],[2.838,2.298],[7.765,2.0615],[2.709,2.5387],[10.597,1.4783],[6.969,1.7598],[6.025,2.0155],[4.872,1.9432],[9.639,1.5617],[5.746,2.0929],[1.771,2.7861],[2.211,2.6031],[14.448,1.0531],[13.674,1.3524],[10.646,1.5681],[4.355,2.2778],[14.553,1.4312],[11.792,1.2411],[10.895,1.4668],[7.016,1.9958],[4.448,1.9319],[1.898,2.8386],[13.588,1.3658],[7.109,2.0266],[3.434,2.2146],[4.936,2.2778],[8.899,1.8695],[3.063,2.4104],[12.921,1.4018],[11.499,1.5202],[10.932,1.4323],[6.765,1.9074],[9.596,1.6317],[8.969,1.7629],[9.923,1.7574],[1.724,2.3399],[6.529,1.9358],[1.103,2.9667],[7.663,1.731],[5.283,1.9606],[2.596,2.4671],[1.999,2.6837],[9.021,1.7064],[2.974,2.6443],[13.914,1.395],[8.925,1.8332],[5.53,2.1594],[9.068,2.0484],[0.831,2.6314],[14.399,1.0805],[7.493,2.1082],[11.85,1.4067],[1.7,2.5722],[7.557,2.0519],[7.615,1.6203],[14.098,1.1666],[8.79,1.519],[7.366,1.7524],[4.371,2.2805],[5.308,2.1807],[8.05,1.8386],[6.864,1.7144],[0.813,2.2257],[12.481,1.4155],[13.494,1.2836],[2.534,2.527],[8.534,1.8523],[2.074,2.5259],[10.247,1.6935],[4.578,2.217],[10.062,1.6797],[11.041,1.4419],[11.645,1.4546],[2.062,2.5394],[13.782,1.4011],[3.838,2.1968],[1.042,2.7565],[8.545,1.7132],[5.878,2.0075],[12.532,1.5019],[12.22,1.2191],[5.099,1.9069],[14.317,1.1316],[4.718,1.7922],[7.968,1.711],[4.211,2.3583],[14.073,1.2622],[2.887,2.427],[1.151,2.8675],[6.809,2.1412],[14.889,1.2277],[13.429,1.4908],[11.355,1.5106],[13.416,1.252],[13.455,1.2738],[8.023,1.5998],[5.081,1.9721],[11.694,1.4302],[10.094,1.7138],[5.918,2.3205],[1.87,2.2619],[11.328,1.5496],[4.306,2.0331],[14.084,1.3404],[3.994,2.2243],[2.28,2.1335],[12.551,1.5122],[2.723,2.2967],[3.099,2.2624],[9.191,1.5504],[13.181,1.287],[3.348,2.4102],[5.0,2.0949],[11.772,1.5045],[14.591,1.2918],[7.761,2.0308],[2.587,2.363],[0.702,2.3937],[3.83,2.4703],[2.411,2.388],[10.326,1.7347],[2.267,2.5488],[7.842,1.8001],[10.567,1.6102],[8.926,2.0032],[3.397,2.7427],[12.16,1.4425],[10.873,1.5596],[11.215,1.6469],[2.4,2.2932],[2.294,2.5347],[13.95,1.2973],[6.265,2.0343],[4.864,2.0046],[7.584,1.6247],[10.112,1.3602],[14.357,1.1626],[4.653,2.0896],[13.91,1.2727],[0.86,3.1183],[8.55,1.9114],[9.693,1.5213],[2.036,2.5741],[2.535,2.3576],[6.577,1.9062],[14.51,1.2794],[9.143,1.7795],[14.029,1.2597],[12.163,1.5617],[7.277,1.7126],[11.879,1.4576],[0.759,3.3059],[2.083,2.5419],[12.527,1.5767],[12.054,1.4535],[3.873,2.3704],[8.196,1.7759],[9.287,1.6573],[13.082,1.2811],[9.245,1.7429],[6.482,1.8312],[5.926,2.1318],[6.675,2.1155]],"B3":[[0.823,2.9588],[2.059,2.8034],[9.894,1.9397],[14.43,1.7152],[11.669,1.7967],[13.67,1.5836],[3.805,2.6968],[4.18,2.5379],[5.567,2.3525],[7.125,2.2429],[8.527,1.861],[12.21,1.9575],[3.738,2.553],[9.562,1.9166],[11.254,1.7083],[4.47,2.7539],[12.626,1.5201],[1.557,3.1991],[3.29,2.8627],[9.301,1.9938],[11.61,1.7742],[12.421,2.0432],[1.23,2.8399],[12.796,1.552],[14.147,1.7978],[12.481,1.712],[10.686,1.577],[13.757,1.8468],[12.933,1.6588],[8.205,2.2358],[11.291,1.8985],[1.904,2.9127],[12.714,1.8783],[8.081,1.8661],[5.284,2.2246],[2.959,2.4424],[14.753,1.6642],[2.735,2.9871],[14.053,1.632],[9.751,1.7384],[3.527,3.1403],[1.288,3.3315],[11.564,1.8143],[4.676,2.7456],[7.74,2.2331],[11.172,1.8844],[3.38,2.7932],[3.292,2.6001],[8.019,2.1571],[4.018,2.9392],[13.026,1.6262],[5.533,2.333],[9.216,2.1015],[9.221,1.8893],[9.887,2.0622],[2.371,3.2929],[2.037,3.1928],[13.901,1.7463],[8.969,1.9215],[8.238,1.8172],[11.892,1.8272],[9.205,2.0656],[6.646,2.3319],[1.968,2.8485],[9.304,2.2513],[1.002,2.8058],[3.477,2.9301],[13.394,1.6708],[8.877,2.0381],[5.39,2.3183],[11.239,1.671],[8.489,2.112],[13.854,1.649],[5.528,2.3548],[3.556,2.8862],[7.507,1.7682],[7.93,2.31],[14.191,1.7245],[2.349,3.0421],[14.207,1.3963],[3.219,2.5759],[14.849,1.4647],[3.463,3.2623],[14.209,1.6764],[10.678,1.8767],[8.484,2.0359],[10.095,1.9238],[7.734,2.2132],[6.671,2.2062],[2.839,2.8297],[8.283,2.2863],[3.334,2.5469],[14.894,1.593],[2.051,3.0402],[6.743,2.3813],[12.226,1.8214],[10.239,1.8279],[3.36,3.0275],[6.06,2.2549],[7.823,2.1804],[0.609,3.0891],[9.903,2.2303],[2.804,2.8526],[7.877,2.0392],[9.716,1.9342],[7.668,1.8817],[5.536,2.5712],[12.79,2.1508],[12.216,1.5227],[5.535,2.444],[8.269,2.3548],[7.155,2.5075],[4.289,2.4048],[9.683,2.3537],[8.289,2.0546],[4.377,2.4741],[3.937,2.2406],[0.997,3.0942],[12.83,2.0047],[7.047,2.2172],[8.618,1.9988],[4.702,2.5639],[0.565,3.0336],[13.151,1.6857],[10.199,1.8467],[5.845,2.5837],[1.984,2.5251],[12.641,1.5661],[8.021,2.1147],[11.343,1.9585],[12.215,1.8308],[11.538,1.7972],[12.519,1.8918],[4.475,2.6871],[11.265,1.4638],[13.084,1.5706],[2.911,2.636],[12.788,1.5266],[7.967,2.2457],[6.97,2.5043],[10.01,1.8525],[0.895,2.6553],[2.026,3.0446],[13.434,1.6479],[3.319,2.6487],[8.954,2.0828],[12.394,1.7042],[5.903,2.5037],[8.579,2.0339],[3.932,2.5846],[12.668,2.0644],[14.05,1.7649],[0.934,3.4511],[8.924,2.1892],[7.027,2.5746],[3.212,2.8166],[14.503,1.4363],[4.023,2.6362],[1.495,2.8543],[6.272,2.2654],[2.691,2.7422],[5.829,2.1527],[13.125,1.7611],[9.547,1.7976],[10.178,1.8085],[8.862,2.1106],[11.587,1.4867],[1.293,3.3685],[11.357,1.9113],[7.604,2.028],[12.916,1.4303],[11.864,1.7762],[14.486,1.5681],[12.651,1.8792],[4.465,2.5404],[9.735,1.9873],[14.775,1.9407],[6.254,2.9494],[3.529,2.8223],[14.91,1.4922],[6.316,2.2141],[9.654,2.3456],[1.359,2.7885],[3.527,2.5174],[0.684,2.904],[10.182,2.0278],[3.362,2.4601],[4.013,2.8654],[13.332,1.7081],[14.438,1.5938],[6.653,2.78],[8.014,2.0277],[7.908,2.1199],[13.822,1.5661],[9.455,1.9468],[3.768,2.8033],[13.331,1.5367],[8.633,2.2848],[2.115,3.3464],[2.602,2.9328],[8.017,1.6971],[13.493,1.5049],[1.824,3.2107],[8.349,2.2125],[14.397,1.3275],[6.298,2.4579],[10.542,1.8506],[1.387,3.3676],[6.18,2.1861],[12.984,1.523],[10.042,2.064],[10.395,1.9913],[6.055,2.367],[10.975,1.8326],[9.595,2.0821],[8.95,2.256],[14.144,1.3734],[9.174,1.977],[11.632,1.8811],[5.361,2.2768],[3.873,2.8456],[5.393,2.2811],[0.724,2.7086],[10.29,1.9457],[14.626,1.5527],[1.677,3.8543],[14.855,1.5565],[2.15,2.9327],[4.069,2.7173],[12.146,1.8568],[9.234,2.3134],[12.131,1.6674],[13.475,1.8066],[8.293,2.0624],[3.921,2.3519],[6.043,2.246],[1.299,2.9249],[13.156,1.911],[1.714,3.3292],[7.743,1.9102],[10.631,1.7345],[9.66,2.0887],[14.456,1.6226],[5.625,2.2007],[14.427,1.6733],[2.056,2.6454],[11.233,1.7487],[8.251,2.1248],[12.385,1.8115],[3.513,2.5133]]},"G2":{"B2":[[2.185,14.6839],[17.498,11.953],[8.662,13.6991],[2.934,13.5335],[14.209,14.6042],[6.617,12.8229],[7.695,16.4618],[12.932,14.0291],[14.231,12.9999],[16.624,16.0532],[8.118,13.983],[6.738,14.9027],[13.866,14.488],[13.502,14.391],[17.369,15.3279],[2.976,13.8682],[14.025,13.585],[0.89,12.5416],[5.95,15.5194],[18.299,13.6681],[19.084,13.0468],[16.506,13.1939],[9.08,14.0602],[16.645,15.514],[17.024,13.7554],[17.793,12.1958],[12.334,16.4846],[1.584,14.0294],[8.826,14.7779],[2.884,12.0543],[0.995,13.4925],[5.057,14.7171],[13.762,15.2499],[4.733,15.2309],[17.767,14.8776],[3.962,13.8664],[4.678,13.6461],[6.614,13.3281],[19.18,13.7533],[4.485,14.1298],[5.91,15.5969],[9.026,14.2436],[7.685,14.2931],[14.083,13.9555],[18.751,15.4789],[3.134,15.2789],[17.769,14.6998],[14.261,14.2986],[17.159,13.8972],[2.686,14.9313],[10.267,14.3359],[15.594,12.9191],[12.314,13.0847],[1.833,14.2065],[17.844,14.2206],[16.367,13.4351],[10.735,14.1307],[19.964,13.1261],[9.562,16.3629],[7.082,12.9674],[11.13,13.3705],[15.501,14.311],[15.086,12.9825],[12.49,13.7028],[13.48,14.6564],[11.761,13.6218],[12.071,12.1674],[3.824,13.6894],[6.453,14.2297],[7.987,12.5604],[16.403,11.9056],[7.961,15.1713],[12.837,15.6411],[1.63,14.3885],[5.147,14.7065],[3.405,13.5242],[3.886,14.9723],[19.184,15.3309],[16.399,15.7808],[4.709,13.5104],[8.965,15.6161],[17.751,13.9183],[6.95,13.8111],[16.159,12.3325],[8.482,15.1388],[2.1,12.0995],[9.811,14.3044],[5.297,13.0963],[17.749,13.0462],[2.509,13.7684],[12.32,13.4121],[0.669,13.6981],[6.582,15.1897],[15.049,14.2383],[19.402,13.4147],[16.844,13.5478],[3.736,15.3315],[4.932,13.2463],[17.262,14.811],[4.437,13.9995],[5.222,13.1946],[3.876,12.6395],[17.979,13.2061],[7.737,17.7534],[1.949,13.2741],[7.607,12.098],[0.658,16.9461],[12.748,12.6627],[15.933,13.4421],[12.232,13.0049],[1.344,13.7686],[2.506,13.4229],[7.671,14.1728],[8.247,11.7178],[19.682,15.0169],[6.978,15.0145],[13.687,12.6482],[0.867,12.4504],[1.053,13.1358],[5.773,13.4588],[14.375,13.006],[8.255,15.6055],[12.503,12.982],[12.29,13.4601],[18.575,12.4143],[5.142,13.8409],[14.627,16.4603],[16.076,13.5561],[18.907,15.3912],[15.55,13.1514],[1.495,13.7091],[18.906,14.8137],[9.87,14.8391],[11.342,15.319],[5.339,13.4683],[11.896,12.4135],[6.214,15.1519],[4.898,13.4297],[16.159,14.9445],[12.046,12.8811],[3.026,14.0177],[1.994,15.4353],[16.971,13.4327],[14.412,14.3562],[4.655,13.7633],[8.459,14.0429],[8.03,16.2679],[18.806,12.7194],[10.673,15.3255],[17.634,13.0545],[12.768,15.2078],[15.311,12.9576],[7.056,12.455],[13.069,13.0365],[3.451,12.2041],[18.49,13.154],[4.457,17.5836],[0.753,13.3177],[18.145,14.1903],[6.125,12.7633],[4.286,12.5956],[16.605,13.8666],[7.249,14.0004],[3.51,14.4754],[9.435,13.3798],[11.967,15.573],[0.905,11.4019],[11.212,15.08],[16.688,13.4646],[18.288,12.5991],[4.173,15.9954],[2.556,15.4588],[19.871,13.8644],[15.454,13.0123],[13.705,13.5677],[12.771,16.0905],[17.78,12.5984],[12.904,13.5615],[14.349,16.0432],[12.397,14.3893],[9.51,13.7527],[17.06,13.4717],[0.664,16.7014],[8.041,14.3575],[4.403,13.4881],[17.18,12.8027],[18.526,14.7462],[4.029,13.2264],[19.037,13.0192],[15.306,13.7723],[5.996,14.4002],[19.168,12.7612],[6.204,13.8831],[8.754,14.6607],[17.773,13.1224],[8.836,12.5217],[11.707,13.3837],[1.24,13.3953],[16.135,12.3186],[3.981,12.3302],[8.603,14.6429],[18.921,12.5941],[9.1,15.1933],[9.583,13.1224],[10.703,12.2976],[7.714,15.4136],[1.303,13.9389],[12.119,16.9135],[9.353,14.956],[16.288,14.7577],[6.524,15.1295],[19.175,12.8921],[19.936,15.4838],[16.899,14.5454],[19.289,13.5971],[6.598,13.966],[3.41,15.0107],[11.416,14.7526],[6.924,13.6862],[9.601,15.2606],[10.406,13.1433],[6.759,13.2982],[3.067,13.1006],[10.029,14.7747],[12.146,13.0235],[14.436,14.3586],[0.879,15.1737],[5.165,15.8091],[10.842,14.0323],[2.345,14.0171],[17.915,13.3871],[9.67,14.0844],[11.209,14.8312],[13.857,13.1039],[1.056,13.7748],[7.21,13.8336],[16.956,14.0215],[8.042,14.4758],[17.367,13.4792],[3.864,15.453],[1.155,13.0371],[2.329,14.1651],[12.367,14.4646],[12.634,14.0436],[2.478,12.7316],[17.812,14.2775],[1.083,13.4748],[3.126,13.5815],[9.089,15.0006],[12.359,13.8685]],"B3":[[12.183,13.1013],[9.706,11.723],[3.182,13.647],[2.776,14.2039],[9.942,15.0731],[16.651,13.2251],[12.877,13.5531],[0.974,14.67],[5.593,13.6534],[16.149,14.2456],[11.891,13.2377],[17.827,12.9532],[5.15,13.5005],[14.175,14.4628],[14.321,12.3066],[11.8,12.4602],[16.675,13.5644],[19.467,13.5899],[4.509,12.6577],[8.825,13.6817],[7.99,13.7494],[8.641,13.0284],[8.115,12.3373],[10.523,14.2862],[17.78,12.728],[1.511,14.0004],[5.753,13.4307],[1.691,13.3091],[12.973,13.5848],[15.143,14.7639],[6.479,15.1084],[4.335,16.603],[1.856,13.7732],[11.79,13.9005],[1.541,15.4465],[16.549,13.1672],[2.062,13.3963],[13.013,14.4673],[0.794,14.8518],[10.31,13.5161],[8.504,13.4839],[18.764,12.0675],[19.297,12.4383],[19.409,11.6433],[7.045,13.2422],[19.538,12.212],[2.626,13.7167],[4.46,14.173],[9.827,12.4139],[7.82,14.6955],[15.83,15.5404],[15.37,12.6844],[13.132,12.4352],[8.161,13.5902],[10.25,12.9958],[10.445,13.0602],[0.844,12.1551],[1.789,13.9646],[10.029,13.5098],[18.12,11.9426],[8.467,14.5383],[1.815,12.7324],[8.097,11.674],[16.95,14.1594],[19.531,13.6485],[19.585,14.1529],[14.571,13.1175],[6.343,12.8231],[17.954,12.9061],[6.646,15.4323],[18.909,12.8472],[5.153,10.2002],[8.696,14.0403],[17.386,14.911],[2.1,13.2248],[9.673,16.2715],[7.209,14.4747],[15.417,12.194],[14.38,13.2504],[1.64,13.988],[10.479,13.7583],[5.509,13.1127],[4.392,13.2064],[3.369,12.1721],[11.684,13.4098],[9.503,14.4997],[8.154,14.623],[16.251,12.1809],[11.097,13.5648],[10.188,13.6279],[6.386,12.7072],[16.349,12.7876],[3.283,12.721],[5.535,13.1432],[2.207,12.9106],[13.451,13.8115],[3.919,12.899],[1.843,12.2852],[9.203,12.9623],[10.791,12.4427],[7.995,13.2616],[6.897,12.8634],[0.534,12.733],[18.841,12.0127],[3.705,11.4849],[17.699,13.5746],[14.776,12.4711],[5.628,12.3634],[3.166,12.4747],[17.781,11.6714],[9.37,16.3799],[14.711,13.0261],[4.343,12.5261],[19.399,10.2838],[18.839,14.4897],[15.023,13.1276],[5.194,16.1733],[2.451,14.4183],[4.422,11.3276],[17.877,13.2982],[3.592,15.0268],[8.819,14.1734],[14.483,13.1039],[5.351,12.7262],[2.138,14.2576],[18.171,12.9572],[17.444,13.5378],[1.047,12.5952],[12.136,13.1237],[0.875,12.5367],[4.69,11.6077],[14.777,12.3194],[3.927,12.661],[3.23,12.6729],[10.306,13.6404],[2.954,14.9002],[3.284,12.1318],[5.238,12.8301],[19.847,13.4359],[13.422,14.9568],[13.946,12.6578],[9.927,12.7695],[2.808,13.1765],[5.85,13.8197],[12.57,12.3545],[8.536,12.3145],[12.563,13.226],[2.828,16.2191],[15.868,13.0357],[16.168,15.0952],[3.506,12.981],[13.722,12.0876],[0.66,13.7467],[12.942,13.4902],[5.526,13.322],[8.228,12.2275],[16.458,12.5987],[15.106,14.8744],[10.543,15.6531],[2.84,13.3495],[15.628,13.2611],[7.733,13.9204],[11.816,12.4098],[1.415,14.9376],[4.664,13.8003],[9.783,15.1207],[17.054,11.3704],[11.623,15.544],[13.069,12.3843],[11.771,16.3259],[18.2,13.6026],[6.445,12.6416],[16.285,13.5759],[1.361,12.6593],[18.964,14.8168],[1.401,13.49],[2.262,14.6395],[8.445,13.7048],[19.293,12.1613],[18.499,12.81],[18.729,13.4369],[3.242,13.0509],[16.768,12.4554],[9.937,13.3128],[2.887,11.5953],[12.163,12.0802],[5.327,13.4155],[6.65,12.9351],[18.77,13.2107],[19.878,14.1955],[15.976,12.8706],[6.05,12.0867],[2.851,13.262],[9.428,13.8662],[9.463,13.3739],[11.318,14.3899],[19.615,13.8921],[18.094,14.427],[1.064,14.23],[8.233,12.2232],[10.247,13.4768],[3.327,14.4065],[9.047,12.2993],[14.878,15.0605],[7.45,13.7803],[8.808,13.1174],[18.082,14.5912],[4.177,13.9231],[18.022,11.8733],[15.677,14.1866],[7.927,12.4998],[14.778,14.835],[14.662,14.6772],[11.932,12.9895],[2.646,13.5986],[9.14,12.7774],[2.352,12.0866],[11.809,12.7811],[12.986,12.3129],[14.44,12.6329],[2.571,12.332],[2.065,15.0557],[12.572,13.5231],[6.153,14.2451],[4.952,12.4706],[13.101,12.3262],[13.517,13.3426],[9.346,14.5656],[16.198,13.5365],[13.881,11.1076],[13.099,13.6994],[3.454,13.1523],[16.781,11.6946],[19.061,10.9611],[1.55,13.4951],[8.829,13.1336],[4.15,12.4823],[15.877,12.0861],[4.219,13.0514],[12.239,13.408],[16.502,13.5282],[6.642,10.499],[11.643,12.9518],[15.243,13.802],[19.377,14.9668],[13.657,12.2967],[18.752,14.6634],[8.208,12.5661],[1.505,14.7349],[11.048,13.4078]]},"G3":{"B2":[[8.866,13.092],[15.963,12.5199],[2.422,14.1489],[6.107,12.209],[14.163,12.7528],[7.713,13.1089],[17.575,13.1285],[19.769,14.3625],[7.624,11.793],[3.651,12.8034],[2.456,13.9476],[19.313,12.2653],[2.309,14.4723],[7.642,13.9394],[3.567,15.2074],[19.47,13.9236],[7.728,13.4818],[2.631,13.3358],[8.934,14.6733],[0.685,13.2753],[12.417,13.3333],[15.942,13.5971],[9.908,14.468],[18.676,12.8608],[3.18,12.7552],[14.346,10.9341],[18.957,13.3926],[19.501,14.9621],[15.097,13.4809],[16.179,14.8042],[18.53,14.4916],[16.815,15.1472],[5.539,12.7072],[16.578,13.9653],[16.686,12.9155],[7.039,13.8498],[18.224,13.6254],[1.83,14.0709],[11.074,12.681],[4.971,13.9547],[1.549,13.3911],[4.185,15.6011],[11.098,18.1638],[10.806,14.0179],[6.16,13.4689],[19.478,13.6886],[16.003,15.2786],[9.777,14.8814],[14.783,13.298],[6.671,14.2757],[11.465,13.5021],[16.58,13.1797],[15.486,12.9496],[6.979,16.134],[4.415,13.9222],[11.405,16.5509],[19.056,13.9408],[13.896,15.5704],[11.533,12.8088],[7.017,14.1138],[2.165,13.236],[11.123,13.525],[13.936,14.1134],[13.284,13.4592],[9.529,14.6578],[7.549,11.4127],[10.446,12.3991],[19.98,12.5465],[15.47,13.8485],[5.968,14.1392],[19.744,12.8419],[10.22,14.1658],[6.084,16.1311],[6.216,13.4207],[18.739,10.7677],[8.885,15.0502],[6.27,14.2571],[13.695,12.4856],[1.554,15.1542],[2.21,14.2883],[10.705,12.4021],[5.902,13.329],[3.176,14.1034],[12.691,14.8943],[3.569,14.064],[13.733,12.5115],[1.351,14.603],[10.884,13.9314],[1.99,13.03],[11.688,13.318],[16.387,15.3415],[11.377,13.629],[15.271,13.5866],[18.199,12.4292],[7.683,13.7271],[17.218,12.9017],[13.95,12.2822],[10.247,12.3573],[5.384,13.4537],[11.666,12.1795],[15.929,14.0289],[6.433,14.4335],[19.673,13.5685],[18.256,14.4173],[6.22,15.3067],[1.583,12.6414],[3.543,14.9264],[5.814,13.2486],[11.067,14.1538],[3.636,16.282],[10.436,14.1723],[9.402,13.1671],[11.381,15.7439],[17.726,13.7129],[18.18,13.3525],[13.424,12.3643],[10.38,13.1992],[16.815,15.4156],[18.18,14.8055],[9.841,13.8648],[1.346,13.9557],[5.478,16.4966],[13.152,14.8744],[0.55,13.7219],[4.744,14.2194],[7.486,14.8584],[8.053,14.5452],[18.065,13.1715],[1.852,16.4446],[9.397,13.905],[10.377,13.9467],[8.966,13.3242],[10.768,13.5076],[16.17,12.3934],[3.131,15.3919],[7.269,14.3597],[16.179,13.6316],[3.202,12.9054],[10.419,14.4603],[3.55,14.2964],[19.21,13.9182],[13.235,14.2682],[16.48,13.8981],[14.601,14.2262],[17.59,15.7953],[2.573,15.7757],[6.343,13.9276],[11.957,12.7279],[8.901,15.3535],[0.722,13.6678],[11.226,12.3826],[7.323,11.9649],[14.613,14.6793],[9.39,12.4774],[12.69,13.0947],[13.695,14.8539],[6.483,14.2346],[11.678,13.2875],[4.989,12.7406],[6.83,13.0062],[7.507,14.518],[7.188,14.1988],[17.511,13.9645],[0.539,12.6428],[12.81,13.2523],[6.411,15.2806],[14.365,17.401],[10.35,14.1408],[12.469,12.6679],[12.705,13.1694],[8.587,13.7972],[8.683,13.9444],[13.131,14.0037],[10.799,14.0843],[16.427,13.9539],[15.662,12.6781],[12.208,13.9402],[7.022,14.5402],[10.448,13.6134],[18.499,13.5307],[10.35,12.7538],[6.824,13.3808],[16.215,12.7859],[10.781,14.0427],[13.91,13.7385],[15.059,12.9678],[11.34,11.8928],[15.858,16.3668],[12.785,12.3344],[6.303,14.6779],[6.426,14.1961],[13.667,13.482],[10.035,16.2767],[1.859,13.3719],[18.598,14.8208],[1.526,13.9881],[8.229,12.0405],[14.924,12.8728],[8.936,13.5706],[6.573,11.8726],[2.094,13.2529],[9.114,13.5158],[7.29,13.6196],[3.804,13.997],[9.104,15.0577],[1.925,12.0908],[19.121,13.4742],[17.914,12.7986],[17.348,12.724],[10.54,13.0236],[17.978,12.8715],[17.792,12.1491],[10.539,15.4881],[8.786,14.2963],[4.609,13.79],[8.818,13.3235],[3.042,13.7734],[10.472,14.6294],[1.482,14.0368],[5.947,14.5776],[19.123,14.7806],[2.422,12.0938],[17.819,13.9157],[11.327,13.4864],[19.846,12.6586],[1.463,13.0847],[2.613,12.6929],[5.965,12.605],[16.663,13.3998],[3.362,14.0784],[12.005,14.4987],[6.98,13.6706],[7.629,14.5598],[5.088,13.6026],[8.846,13.3554],[6.047,14.3678],[12.749,13.8594],[17.327,13.1835],[7.317,12.3847],[7.121,14.5598],[16.191,13.4986],[7.648,13.0422],[2.895,13.1339],[18.659,15.3783],[19.07,12.3498],[18.401,12.8102],[14.602,13.6059],[11.313,14.5847],[0.674,15.1468],[15.601,13.2814]],"B3":[[19.605,14.3309],[17.967,11.4307],[0.889,13.6452],[1.086,11.9246],[10.889,12.6207],[13.24,12.7357],[14.823,13.8813],[16.305,10.7058],[6.328,14.378],[14.094,13.9957],[13.54,13.8697],[14.796,14.212],[9.596,13.7551],[8.404,12.6143],[2.013,13.072],[13.802,12.1901],[4.22,13.0696],[13.866,13.3617],[1.472,13.6545],[6.896,11.372],[15.992,12.9388],[8.121,12.9077],[18.177,13.7536],[9.054,12.4685],[2.284,14.803],[2.797,12.4833],[11.915,14.3458],[3.58,12.7329],[11.624,12.9535],[11.784,12.801],[6.073,13.4869],[18.297,11.1976],[10.921,13.4612],[15.767,13.2803],[7.386,13.4142],[4.613,15.7786],[2.219,12.213],[14.727,12.5621],[4.689,13.8729],[15.56,12.5705],[8.081,13.2012],[4.787,13.4269],[16.254,12.8438],[3.576,13.0247],[14.909,14.6015],[17.078,12.3818],[14.434,11.4061],[13.917,12.8702],[19.404,11.4309],[9.485,11.4418],[8.111,14.9557],[11.849,12.1772],[10.793,15.3273],[3.12,14.0311],[16.031,14.1682],[18.302,13.1674],[1.7,13.3266],[6.541,13.3286],[18.344,12.4036],[18.663,13.964],[5.598,11.7575],[13.925,14.3664],[12.456,11.1174],[11.77,11.0703],[16.468,13.9336],[11.31,12.3997],[2.623,13.0404],[5.282,12.5685],[19.592,12.8764],[5.79,12.3362],[8.855,13.3004],[3.345,14.3019],[19.783,13.2851],[3.056,13.0657],[11.161,12.6293],[19.574,14.743],[13.332,12.577],[17.626,13.1208],[13.966,13.561],[6.179,13.424],[13.19,12.015],[6.47,14.9433],[9.786,13.5596],[15.084,12.4087],[3.893,12.3102],[2.573,14.3647],[4.738,11.6668],[15.929,13.8772],[4.081,12.8755],[13.856,13.3983],[9.508,13.7975],[2.166,11.6646],[0.69,11.9374],[4.63,12.4476],[11.9,11.9631],[1.647,14.3642],[8.492,13.0535],[6.409,14.164],[10.444,11.8626],[11.825,12.8452],[5.845,12.7112],[6.805,14.1504],[15.672,13.4516],[14.858,12.7386],[16.104,13.5724],[3.053,12.787],[9.984,13.2846],[11.226,12.6675],[3.91,14.093],[11.143,13.2474],[7.283,13.2762],[11.378,13.124],[17.002,14.8912],[8.737,13.2659],[15.187,11.9879],[18.509,12.5213],[5.46,11.2962],[8.671,11.5137],[7.16,12.4043],[15.973,12.3071],[17.04,11.754],[8.93,12.9247],[11.682,12.5085],[4.509,12.5441],[8.234,12.3323],[6.992,14.6146],[4.985,12.8288],[7.604,14.6162],[9.878,10.8766],[14.124,13.0841],[6.136,14.6688],[3.085,12.1632],[6.627,12.0965],[4.101,13.4514],[16.854,12.5578],[15.972,12.6272],[19.739,13.0096],[11.459,12.7465],[18.754,12.0504],[18.815,13.9788],[4.467,13.2155],[10.206,13.2042],[0.747,11.8634],[19.819,13.3929],[7.964,12.81],[14.21,12.9428],[19.86,13.3988],[2.18,13.3512],[19.114,13.0871],[13.736,13.7275],[13.668,11.5236],[18.668,14.4219],[10.907,14.3264],[13.012,13.3023],[7.571,12.1494],[5.604,12.3892],[3.274,13.2941],[5.806,12.5508],[8.816,13.1954],[19.054,14.3953],[16.629,15.074],[19.676,12.0168],[10.654,12.8426],[11.785,13.2664],[11.793,13.8652],[11.061,11.7478],[3.797,13.8103],[3.228,13.6835],[2.502,16.9496],[17.097,13.1987],[10.768,15.0052],[0.928,13.3888],[19.959,12.4791],[8.117,13.4297],[2.075,15.2188],[4.721,14.0255],[19.947,12.5183],[11.193,12.9381],[11.767,14.2413],[17.915,13.873],[7.089,13.2335],[10.609,12.4143],[15.704,13.6439],[19.366,14.0184],[19.306,13.7028],[9.357,11.904],[10.831,11.5202],[6.718,12.3911],[4.815,13.2265],[16.213,12.8963],[6.518,11.4617],[8.931,12.6586],[7.117,11.7102],[1.349,12.9624],[0.978,12.0276],[11.903,11.9576],[1.505,13.3545],[15.821,14.0707],[3.255,11.9229],[12.479,12.4081],[6.729,12.7985],[7.555,12.2996],[8.453,13.3205],[8.289,12.5681],[9.497,12.0236],[9.459,13.0374],[6.214,13.032],[9.843,14.1281],[11.377,12.7498],[11.137,12.9829],[11.981,14.127],[13.849,13.2697],[10.455,11.9501],[7.51,13.9195],[18.285,12.2479],[4.896,12.2689],[5.59,15.7509],[4.435,14.0558],[19.41,11.481],[18.457,10.9921],[14.823,12.6625],[15.939,12.9169],[17.962,11.7245],[16.342,13.88],[6.772,12.8835],[1.597,13.6649],[9.48,12.3677],[15.31,11.6595],[12.352,12.4018],[10.441,12.0933],[7.17,13.2834],[17.486,13.3275],[13.177,12.2606],[8.269,14.6008],[18.244,13.1949],[4.803,12.9833],[5.552,14.1999],[3.384,12.5321],[13.985,16.7402],[18.492,12.0868],[6.067,13.7861],[0.907,13.0566],[2.613,13.0245],[13.803,12.8357],[4.678,13.6412],[18.407,14.5988],[18.949,14.086],[8.224,13.441],[13.852,12.2369],[9.126,16.2592]]}};
+const STRIPE    = {"TS":[[0.5,0.092,0.0,2000],[1.0,0.483,0.0025,2000],[2.502,0.96,0.122,2000]],"SR":[[1.001,0.019,0.0,2000],[2.502,0.5,0.01,2000]],"SN":[[0.801,0.0745,0.0005,2000],[1.501,0.4945,0.0055,2000],[3.0,0.942,0.131,2000]],"PL":[[0.2,0.001,0.0,2000],[0.401,0.148,0.001,2000],[0.601,0.512,0.005,2000],[1.0,0.914,0.1255,2000],[3.001,1.0,0.964,2000]]};
+const FPRESET   = {"Pooled":{"DS1":{"theta":1.5,"beta":0.6},"DS2":{"theta":4.0,"beta":0.7}},"TS":{"DS1":{"theta":0.95,"beta":0.5},"DS2":{"theta":4.0,"beta":0.6}},"SR":{"DS1":{"theta":2.5,"beta":0.4},"DS2":{"theta":8.0,"beta":0.6}},"SN":{"DS1":{"theta":1.5,"beta":0.5},"DS2":{"theta":4.0,"beta":0.6}},"PL":{"DS1":{"theta":0.5,"beta":0.4},"DS2":{"theta":1.6,"beta":0.45}}};
+const GUNS   = ['G1','G2','G3'];
+const BULLETS= ['B2','B3'];
+const COMBOS = ['G1+B2','G1+B3'];
+const CCOL   = {'G1+B2':'#1e40af','G1+B3':'#60a5fa'};
+const GCOL   = {G1:'#1e40af',G2:'#991b1b',G3:'#166534'};
+const FCOL   = {DS1:'#f59e0b',DS2:'#ef4444'};
+const SCOL   = {Pooled:'#475569',TS:'#1e40af',SR:'#991b1b',SN:'#166534',PL:'#7c3aed'};
+const STR_NAMES = {Pooled:'All Pooled',TS:'Tall & Slender',SR:'Short Rectangular',SN:'Short Non-Rect',PL:'Pillar'};
+const V_GRID  = Array.from({length:400},(_,i)=>i*16/399);
+const VF_GRID = Array.from({length:200},(_,i)=>i*5/199);  // fragility display 0-5 m/s
+const DV      = V_GRID[1]-V_GRID[0];
+
+const STATE = {
+  predLocked:false, prediction:null, myStruct:null,
+  level1:{locked:false,models:{}},
+  level2:{locked:false,pB:{B2:.4,B3:.6},tri:{a:2,c:5,b:14},hazard:null},
+  level3:{locked:false,mode:'pooled',params:{}},
+  activeStruct:'SR'
+};
+
+// ── Opening ──────────────────────────────────────────────────────────────────
+function setMyStruct(s){
+  STATE.myStruct=s;
+  ['TS','SR','SN','PL'].forEach(k=>{
+    document.getElementById('ss'+k).classList.toggle('active',k===s);
+  });
+  document.getElementById('predRow').style.display='';
+}
+function lockPrediction(){
+  const v=parseFloat(document.getElementById('predInput').value);
+  if(isNaN(v)||v<0||v>100) return;
+  STATE.predLocked=true; STATE.prediction=v;
+  document.getElementById('predInput').style.display='none';
+  document.querySelector('.pred-btn').style.display='none';
+  const lk=document.getElementById('predLocked');
+  lk.style.display=''; lk.textContent='Prediction locked at '+v+'% — reveal at Level 4.';
+}
+
+// ── Math ─────────────────────────────────────────────────────────────────────
+function normCDF(x){
+  const a1=0.254829592,a2=-0.284496736,a3=1.421413741,a4=-1.453152027,a5=1.061405429,p=0.3275911;
+  const sign=x<0?-1:1; x=Math.abs(x)/Math.SQRT2;
+  const t=1/(1+p*x);
+  const y=1-(((((a5*t+a4)*t)+a3)*t+a2)*t+a1)*t*Math.exp(-x*x);
+  return 0.5*(1+sign*y);
+}
+function fragility(v,theta,beta){
+  if(v<=0||theta<=0||beta<=0) return 0;
+  return normCDF((Math.log(v)-Math.log(theta))/beta);
+}
+function sampleTriangular(a,c,b){
+  const u=Math.random(), Fc=(c-a)/(b-a);
+  if(u<=Fc) return a+Math.sqrt(u*(b-a)*(c-a));
+  return b-Math.sqrt((1-u)*(b-a)*(b-c));
+}
+function trapz(y,dv){ let s=0; for(let i=0;i<y.length-1;i++) s+=(y[i]+y[i+1])*dv/2; return s; }
+
+// ── Regression ───────────────────────────────────────────────────────────────
+function solveAug(M){
+  const n=M.length;
+  for(let col=0;col<n;col++){
+    let maxRow=col; for(let r=col+1;r<n;r++) if(Math.abs(M[r][col])>Math.abs(M[maxRow][col])) maxRow=r;
+    [M[col],M[maxRow]]=[M[maxRow],M[col]];
+    if(Math.abs(M[col][col])<1e-14) continue;
+    for(let r=0;r<n;r++){
+      if(r===col) continue;
+      const f=M[r][col]/M[col][col];
+      for(let c=col;c<=n;c++) M[r][c]-=f*M[col][c];
+    }
+  }
+  return M.map((row,i)=>row[n]/row[i]);
+}
+function polyFit(xa,ya,deg){
+  const n=deg+1;
+  const A=Array.from({length:n},()=>Array(n+1).fill(0));
+  for(let i=0;i<n;i++){
+    for(let j=0;j<n;j++) A[i][j]=xa.reduce((s,x)=>s+Math.pow(x,i+j),0);
+    A[i][n]=xa.reduce((s,x,k)=>s+ya[k]*Math.pow(x,i),0);
+  }
+  return {type:'poly'+deg,coeffs:solveAug(A),predict(d){return this.coeffs.reduce((s,c,i)=>s+c*Math.pow(d,i),0);}};
+}
+function expFit(xa,ya){
+  const lnY=ya.map(v=>Math.log(Math.max(v,0.001)));
+  const r=polyFit(xa,lnY,1);
+  const v0=Math.exp(r.coeffs[0]), k=-r.coeffs[1];
+  return {type:'exp',params:{v0,k},predict(d){return v0*Math.exp(-Math.abs(k)*d);}};
+}
+function r2(ya,yp){
+  const mean=ya.reduce((s,v)=>s+v,0)/ya.length;
+  const ss_tot=ya.reduce((s,v)=>s+(v-mean)**2,0);
+  const ss_res=ya.reduce((s,v,i)=>s+(v-yp[i])**2,0);
+  return ss_tot<1e-12?0:Math.max(-1,1-ss_res/ss_tot);
+}
+function crossVal(xa,ya,fitFn,deg){
+  const trainX=[],trainY=[],testX=[],testY=[];
+  xa.forEach((x,i)=>{if(i%5===0){testX.push(x);testY.push(ya[i]);}else{trainX.push(x);trainY.push(ya[i]);}});
+  const m=fitFn(trainX,trainY,deg);
+  return {trR2:r2(trainY,trainX.map(m.predict.bind(m))),teR2:r2(testY,testX.map(m.predict.bind(m))),model:m};
+}
+function fitModel(combo,type){
+  const gun=combo.split('+')[0],bul=combo.split('+')[1];
+  const pts=DATA[gun][bul], xa=pts.map(p=>p[0]), ya=pts.map(p=>p[1]);
+  if(type==='linear')   return crossVal(xa,ya,(x,y)=>polyFit(x,y,1),1);
+  if(type==='poly2')    return crossVal(xa,ya,(x,y)=>polyFit(x,y,2),2);
+  if(type==='poly5')    return crossVal(xa,ya,(x,y)=>polyFit(x,y,5),5);
+  return crossVal(xa,ya,(x,y)=>expFit(x,y));
+}
+
+// ── Chart helpers ─────────────────────────────────────────────────────────────
+const CHARTS={};
+function mkChart(id,opts){
+  const ctx=document.getElementById(id); if(!ctx) return null;
+  if(CHARTS[id]) CHARTS[id].destroy();
+  CHARTS[id]=new Chart(ctx,opts); return CHARTS[id];
+}
+function lineDS(lbl,xs,ys,col,dash,fill,bw){
+  return{type:'line',label:lbl,data:xs.map((x,i)=>({x,y:ys[i]})),
+    borderColor:col,borderWidth:bw||2,borderDash:dash||[],
+    pointRadius:0,fill:fill?'origin':false,backgroundColor:col+'30'};
+}
+function scatterDS(lbl,xs,ys,col,r){
+  return{type:'scatter',label:lbl,data:xs.map((x,i)=>({x,y:ys[i]})),
+    backgroundColor:col+'88',pointRadius:r||3,pointHoverRadius:4};
+}
+const baseOpts=(xLbl,yLbl,xmax)=>({
+  responsive:true,maintainAspectRatio:false,animation:{duration:150},
+  plugins:{legend:{position:'top',labels:{boxWidth:9,font:{size:9}}}},
+  scales:{x:{type:'linear',min:0,max:xmax||16,title:{display:true,text:xLbl}},
+          y:{min:0,title:{display:true,text:yLbl}}}
+});
+
+// ── Level 1 ───────────────────────────────────────────────────────────────────
+const CHOSEN_MODEL={};
+COMBOS.forEach(c=>{CHOSEN_MODEL[c]=null;});
+const FIT_CACHE={};
+
+function renderScatter(combo){
+  const gun=combo.split('+')[0],bul=combo.split('+')[1];
+  const pts=DATA[gun][bul], xa=pts.map(p=>p[0]), ya=pts.map(p=>p[1]);
+  const col=CCOL[combo],cid=combo.replace('+','');
+  mkChart('chart_'+cid,{type:'scatter',data:{datasets:[scatterDS('data',xa,ya,col,3)]},
+    options:{...baseOpts('Distance (m)','v (m/s)',15),
+      plugins:{legend:{display:false},title:{display:true,text:combo,font:{size:10}}}}});
+}
+
+function setModel(combo,type,btn){
+  CHOSEN_MODEL[combo]=type;
+  const cid=combo.replace('+','');
+  document.querySelectorAll('#card_'+cid+' .mbtn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  renderComboChart(combo);
+}
+
+function renderComboChart(combo){
+  const type=CHOSEN_MODEL[combo]; if(!type){renderScatter(combo);return;}
+  const gun=combo.split('+')[0],bul=combo.split('+')[1];
+  const pts=DATA[gun][bul], xa=pts.map(p=>p[0]), ya=pts.map(p=>p[1]);
+  const key=combo+'_'+type;
+  if(!FIT_CACHE[key]) FIT_CACHE[key]=fitModel(combo,type);
+  const cv=FIT_CACHE[key];
+  const col=CCOL[combo],cid=combo.replace('+','');
+  const dLine=Array.from({length:150},(_,i)=>i*15/149);
+  const yLine=dLine.map(cv.model.predict.bind(cv.model)).map(v=>Math.max(0,v));
+  mkChart('chart_'+cid,{type:'scatter',data:{datasets:[
+    scatterDS('data',xa,ya,col,3),
+    lineDS('fit',dLine,yLine,col,[],false,2)
+  ]},options:{...baseOpts('Distance (m)','v (m/s)',15),
+    plugins:{legend:{display:false},title:{display:true,text:combo,font:{size:10}}}}});
+  document.getElementById('stats_'+cid).innerHTML=
+    'Train R<sup>2</sup>: <span>'+cv.trR2.toFixed(3)+'</span> &nbsp; Test R<sup>2</sup>: <span>'+cv.teR2.toFixed(3)+'</span>';
+  const gap=cv.trR2-cv.teR2;
+  let msg='',cls='';
+  if(cv.trR2<0.08){msg='Barely any trend.';cls='warn';}
+  else if(type==='poly5'&&gap>0.07){msg='Complex model overfits.';cls='bad';}
+  else if(cv.trR2>0.75&&gap<0.06){msg='Good fit that generalises well.';cls='good';}
+  else if(cv.trR2>0.4&&gap<0.1){msg='Reasonable fit with acceptable generalisation.';cls='good';}
+  else{msg='Moderate fit — consider a different model.';cls='warn';}
+  const el=document.getElementById('cmt_'+cid); el.textContent=msg; el.className='comment '+cls;
+}
+
+function initLevel1(){ COMBOS.forEach(renderScatter); }
+
+function lockLevel1(){
+  if(STATE.level1.locked) return;
+  const missing=COMBOS.filter(c=>!CHOSEN_MODEL[c]);
+  if(missing.length>0){alert('Please select a model for: '+missing.join(', '));return;}
+  COMBOS.forEach(c=>{
+    const type=CHOSEN_MODEL[c],key=c+'_'+type;
+    if(!FIT_CACHE[key]) FIT_CACHE[key]=fitModel(c,type);
+    STATE.level1.models[c]={type,model:FIT_CACHE[key].model,trR2:FIT_CACHE[key].trR2,teR2:FIT_CACHE[key].teR2};
+  });
+  STATE.level1.locked=true;
+  const lines=COMBOS.map(c=>{const m=STATE.level1.models[c];
+    return '<span class="prob-pill" style="background:'+CCOL[c]+'22;color:'+CCOL[c]+'">'+c+': '+m.type+' (R2='+m.trR2.toFixed(2)+')</span>';
+  }).join(' ');
+  document.getElementById('sum1').innerHTML='<strong>Locked models:</strong> '+lines;
+  document.getElementById('sum1').classList.add('show');
+  document.getElementById('lock1btn').disabled=true;
+  document.getElementById('lock1btn').textContent='Models locked';
+  unlockLevel(2); recomputeHazard();
+}
+
+// ── Level 2 (G1 only) ─────────────────────────────────────────────────────────
+function predictV(combo,d){ const m=STATE.level1.models[combo]; return m?Math.max(0,m.model.predict(d)):0; }
+
+function computeHazardMC(gun,N){
+  N=N||3000;
+  const {a,c,b}=STATE.level2.tri, pB=STATE.level2.pB;
+  const vs=[];
+  for(let i=0;i<N;i++){
+    const bul=Math.random()<pB.B2?'B2':'B3';
+    vs.push(predictV(gun+'+'+bul,sampleTriangular(a,c,b)));
+  }
+  vs.sort((x,y)=>x-y);
+  return V_GRID.map(v=>{
+    let lo=0,hi=N;
+    while(lo<hi){const mid=(lo+hi)>>1; if(vs[mid]<v) lo=mid+1; else hi=mid;}
+    return (N-lo)/N;
+  });
+}
+
+function recomputeHazard(){
+  if(!STATE.level1.locked) return;
+  const nb2=Math.max(1,+(document.getElementById('nb2').value));
+  const nb3=Math.max(1,+(document.getElementById('nb3').value));
+  STATE.level2.pB={B2:nb2/(nb2+nb3),B3:nb3/(nb2+nb3)};
+  let a=+(document.getElementById('ta').value);
+  let c=+(document.getElementById('tc').value);
+  let b=+(document.getElementById('tb').value);
+  if(c<=a) c=a+0.5; if(c>=b) c=b-0.5;
+  STATE.level2.tri={a,c,b};
+  ['vta','vtc','vtb'].forEach((id,i)=>{
+    document.getElementById(id).textContent=[a,c,b][i].toFixed(1);
+  });
+  const H=computeHazardMC('G1');
+  STATE.level2.hazard=H;
+  mkChart('hcG1',{type:'line',data:{datasets:[lineDS('G1',V_GRID,H,GCOL.G1,[],true,2.5)]},
+    options:{...baseOpts('v* (m/s)','P(V \u2265 v*)'),
+      plugins:{legend:{display:false},title:{display:true,text:'G1 hazard',font:{size:11}}},
+      scales:{x:{type:'linear',min:0,max:16,title:{display:true,text:'v* (m/s)'}},
+              y:{min:0,max:1.05,title:{display:true,text:'P(V \u2265 v*)'}}}}});
+}
+
+function lockLevel2(){
+  if(!STATE.level1.locked||STATE.level2.locked) return;
+  STATE.level2.locked=true;
+  const H=STATE.level2.hazard;
+  const idx=H?H.findIndex(h=>h<=0.5):-1;
+  const v50=idx>=0?V_GRID[idx].toFixed(2):'n/a';
+  document.getElementById('sum2').innerHTML='<strong>Locked G1 hazard:</strong> median velocity v50 = '+v50+' m/s';
+  document.getElementById('sum2').classList.add('show');
+  document.getElementById('lock2btn').disabled=true;
+  document.getElementById('lock2btn').textContent='Hazard locked';
+  unlockLevel(3);
+}
+
+// ── Level 3 — stripe-based empirical points ───────────────────────────────────
+let fragMode='pooled', fragParams={};
+
+function fragChartOpts(xmax){
+  xmax=xmax||5;
+  return {
+    responsive:true,maintainAspectRatio:false,animation:{duration:0},
+    plugins:{legend:{position:'top',labels:{boxWidth:8,font:{size:8}}}},
+    scales:{
+      x:{type:'linear',min:0,max:xmax,title:{display:true,text:'Velocity (m/s)'}},
+      y:{min:0,max:1.05,position:'left',title:{display:true,text:'P(DS \u2265 dsi | v)'}},
+      y2:{min:0,max:1.05,position:'right',display:false,grid:{drawOnChartArea:false}}
+    }
+  };
+}
+
+function stripeDS(key,pts,col,yField,filled){
+  return {
+    type:'scatter',
+    label:key,
+    data:pts.map(p=>({x:p[0],y:p[yField]})),
+    backgroundColor:filled?(col+'cc'):'transparent',
+    borderColor:col,
+    borderWidth:2,
+    pointRadius:7,
+    pointStyle:'circle',
+    pointHoverRadius:9
+  };
+}
+
+function fitLineDS(lbl,theta,beta,col,dash){
+  return{type:'line',label:lbl,
+    data:VF_GRID.map(v=>({x:v,y:fragility(v,theta,beta)})),
+    borderColor:col,borderWidth:2.5,borderDash:dash||[],
+    pointRadius:0,fill:false,backgroundColor:'transparent'};
+}
+
+function updFragPooled(){
+  const th1=+(document.getElementById('pth1').value);
+  const be1=+(document.getElementById('pbe1').value);
+  const th2=+(document.getElementById('pth2').value);
+  const be2=+(document.getElementById('pbe2').value);
+  ['pvth1','pvbe1','pvth2','pvbe2'].forEach((id,i)=>{
+    document.getElementById(id).textContent=[th1,be1,th2,be2][i].toFixed(2);
+  });
+  fragParams.pooled={DS1:{theta:th1,beta:be1},DS2:{theta:th2,beta:be2}};
+  // Combine all classes into two flat datasets (yellow filled = DS1, red outlined = DS2)
+  const allDS1=[], allDS2=[];
+  ['TS','SR','SN','PL'].forEach(cls=>{
+    STRIPE[cls].forEach(p=>{allDS1.push({x:p[0],y:p[1]}); allDS2.push({x:p[0],y:p[2]});});
+  });
+  const datasets=[
+    {type:'scatter',label:'Empirical P(DS\u22651)',data:allDS1,
+     backgroundColor:FCOL.DS1+'cc',borderColor:FCOL.DS1,borderWidth:2,pointRadius:7,pointStyle:'circle',pointHoverRadius:9},
+    {type:'scatter',label:'Empirical P(DS\u22652)',data:allDS2,
+     backgroundColor:'transparent',borderColor:FCOL.DS2,borderWidth:2,pointRadius:7,pointStyle:'circle',pointHoverRadius:9},
+  ];
+  datasets.push(fitLineDS('P(DS\u22651)',th1,be1,FCOL.DS1,[]));
+  datasets.push(fitLineDS('P(DS\u22652)',th2,be2,FCOL.DS2,[5,3]));
+  mkChart('fragPrevPooled',{type:'scatter',data:{datasets},options:fragChartOpts()});
+}
+
+function updFragByClass(){
+  ['TS','SR','SN','PL'].forEach(cls=>{
+    const th1=+(document.getElementById('bc_'+cls+'_th1').value);
+    const be1=+(document.getElementById('bc_'+cls+'_be1').value);
+    const th2=+(document.getElementById('bc_'+cls+'_th2').value);
+    const be2=+(document.getElementById('bc_'+cls+'_be2').value);
+    ['bc_'+cls+'_vth1','bc_'+cls+'_vbe1','bc_'+cls+'_vth2','bc_'+cls+'_vbe2'].forEach((id,i)=>{
+      document.getElementById(id).textContent=[th1,be1,th2,be2][i].toFixed(2);
+    });
+    fragParams[cls]={DS1:{theta:th1,beta:be1},DS2:{theta:th2,beta:be2}};
+    const col=SCOL[cls], pts=STRIPE[cls];
+    const datasets=[
+      stripeDS('P(DS\u22651)',pts,FCOL.DS1,1,true),
+      stripeDS('P(DS\u22652)',pts,FCOL.DS2,2,false),
+      fitLineDS('P(DS\u22651)',th1,be1,FCOL.DS1,[]),
+      fitLineDS('P(DS\u22652)',th2,be2,FCOL.DS2,[5,3])
+    ];
+    mkChart('fs_'+cls,{type:'scatter',data:{datasets},options:fragChartOpts()});
+  });
+}
+
+function setFragMode(mode){
+  fragMode=mode;
+  document.getElementById('panelPooled').style.display=mode==='pooled'?'':'none';
+  document.getElementById('panelByClass').style.display=mode==='byclass'?'':'none';
+  document.getElementById('tbPooled').classList.toggle('active',mode==='pooled');
+  document.getElementById('tbByClass').classList.toggle('active',mode==='byclass');
+}
+
+function getFragParams(structKey){
+  if(fragMode==='pooled') return fragParams.pooled||FPRESET.Pooled;
+  return fragParams[structKey]||FPRESET[structKey]||FPRESET.Pooled;
+}
+
+function initLevel3(){ updFragPooled(); updFragByClass(); }
+
+function lockLevel3(){
+  if(!STATE.level2.locked||STATE.level3.locked) return;
+  STATE.level3.mode=fragMode;
+  STATE.level3.params=JSON.parse(JSON.stringify(fragParams));
+  STATE.level3.locked=true;
+  document.getElementById('sum3').innerHTML='<strong>Fragility:</strong> '+(fragMode==='pooled'?'Pooled':'By structure class');
+  document.getElementById('sum3').classList.add('show');
+  document.getElementById('lock3btn').disabled=true;
+  document.getElementById('lock3btn').textContent='Fragility locked';
+  unlockLevel(4); initLevel4();
+}
+
+// ── Level 4 (G1 only) ─────────────────────────────────────────────────────────
+function computeHazardPDF(H){
+  const f=new Array(V_GRID.length).fill(0), N=V_GRID.length;
+  for(let i=1;i<N-1;i++) f[i]=Math.max(0,-(H[i+1]-H[i-1])/(2*DV));
+  f[0]=Math.max(0,-(H[1]-H[0])/DV); f[N-1]=Math.max(0,-(H[N-1]-H[N-2])/DV);
+  return f;
+}
+
+function computeRisk(structKey,ds){
+  const H=STATE.level2.hazard; if(!H||!H.length) return 0;
+  const fV=computeHazardPDF(H);
+  const p=getFragParams(structKey)[ds];
+  const integrand=V_GRID.map((v,i)=>fragility(v,p.theta,p.beta)*fV[i]);
+  return Math.min(1,Math.max(0,trapz(integrand,DV)));
+}
+
+function getStructKeys(){
+  return STATE.level3.mode==='pooled'?['Pooled']:['TS','SR','SN','PL'];
+}
+
+function initLevel4(){
+  const keys=getStructKeys();
+  const sb=document.getElementById('structBtns'); sb.innerHTML='';
+  keys.forEach((k,ki)=>{
+    const btn=document.createElement('button');
+    btn.className='mbtn'+(ki===0?' active':'');
+    const c=SCOL[k]||'#475569';
+    btn.style.cssText='border:1.5px solid '+c+';'+(ki===0?'background:'+c+';color:#fff;':'');
+    btn.textContent=STR_NAMES[k]||k;
+    btn.dataset.k=k;
+    btn.onclick=()=>{
+      STATE.activeStruct=k;
+      document.querySelectorAll('#structBtns .mbtn').forEach(b=>{
+        b.classList.remove('active'); const bc=SCOL[b.dataset.k]||'#475569';
+        b.style.background=''; b.style.color='';
+      });
+      btn.classList.add('active'); btn.style.background=SCOL[k]||'#475569'; btn.style.color='#fff';
+      updateRiskView();
+    };
+    sb.appendChild(btn);
+  });
+  STATE.activeStruct=keys[0];
+  updateRiskView(); updateCollapseCurve();
+}
+
+function updateRiskView(){
+  const struct=STATE.activeStruct;
+  const r1=computeRisk(struct,'DS1'), r2=computeRisk(struct,'DS2');
+  const H=STATE.level2.hazard;
+  const fV=computeHazardPDF(H);
+  const p1=getFragParams(struct).DS1, p2=getFragParams(struct).DS2;
+  const ig1=V_GRID.map((v,i)=>fragility(v,p1.theta,p1.beta)*fV[i]);
+  const ig2=V_GRID.map((v,i)=>fragility(v,p2.theta,p2.beta)*fV[i]);
+  mkChart('igG1',{type:'line',data:{datasets:[
+    lineDS('G1 velocity PDF',V_GRID,fV,GCOL.G1,[],true,1.8),
+    lineDS('DS\u22651',V_GRID,ig1,FCOL.DS1,[],true,1.5),
+    lineDS('DS\u22652',V_GRID,ig2,FCOL.DS2,[5,3],true,1.5),
+  ]},options:{...baseOpts('v (m/s)',''),
+    plugins:{legend:{position:'top',labels:{boxWidth:8,font:{size:8}}},
+             title:{display:true,text:'G1 integrand for '+(STR_NAMES[struct]||struct),font:{size:9}}},
+    scales:{x:{type:'linear',min:0,max:16,title:{display:true,text:'v (m/s)'}},y:{min:0}}}});
+
+  const hCls=v=>v<0.1?'h0':v<0.4?'h1':v<0.7?'h2':v<0.9?'h3':'h4';
+  const structs=getStructKeys();
+  document.getElementById('riskBody').innerHTML=structs.map(s=>{
+    const rr1=computeRisk(s,'DS1'), rr2=computeRisk(s,'DS2');
+    return '<tr'+(s===struct?' style="background:#f0f9ff"':'')+'><td>'+(STR_NAMES[s]||s)+
+      '</td><td class="'+hCls(rr1)+'">'+rr1.toFixed(3)+'</td><td class="'+hCls(rr2)+'">'+rr2.toFixed(3)+'</td></tr>';
+  }).join('');
+
+  document.getElementById('riskNote').innerHTML=
+    '<strong>'+(STR_NAMES[struct]||struct)+':</strong> P(DS\u22651) = '+r1.toFixed(3)+
+    ' &nbsp;|&nbsp; P(collapse) = '+r2.toFixed(3)+'. Shaded area = PBEE integral.';
+  revealAnswer();
+}
+
+function updateCollapseCurve(){
+  const structs=getStructKeys();
+  mkChart('collapseRisk',{type:'bar',data:{
+    labels:structs.map(k=>STR_NAMES[k]||k),
+    datasets:[
+      {label:'P(DS\u22651)',data:structs.map(k=>computeRisk(k,'DS1')),
+       backgroundColor:'#f59e0baa',borderColor:'#f59e0b',borderWidth:1.5},
+      {label:'P(DS\u22652) = Collapse',data:structs.map(k=>computeRisk(k,'DS2')),
+       backgroundColor:'#ef4444aa',borderColor:'#ef4444',borderWidth:1.5}
+    ]
+  },options:{
+    responsive:true,maintainAspectRatio:false,animation:{duration:200},
+    plugins:{legend:{position:'top',labels:{font:{size:10}}},
+             title:{display:true,text:'P(collapse | G1, structure class)',font:{size:11}}},
+    scales:{x:{title:{display:true,text:'Structure class'}},
+            y:{min:0,max:1.05,title:{display:true,text:'P(DS \u2265 dsi | G1)'}}}
+  }});
+}
+
+function revealAnswer(){
+  const ab=document.getElementById('answerBox'); ab.style.display='';
+  const myS=STATE.myStruct||'SR';
+  const pC=computeRisk(myS,'DS2');
+  const pred=STATE.prediction;
+  document.getElementById('answerQ').textContent=
+    'P(collapse | G1, '+( STR_NAMES[myS]||myS)+') based on your fragility model:';
+  document.getElementById('answerRow').innerHTML=
+    '<div class="answer-card"><div class="val">'+(pC*100).toFixed(1)+'%</div><div class="lbl">P(collapse)<br>'+(STR_NAMES[myS]||myS)+'</div></div>'+
+    (pred!==null?'<div class="answer-card"><div class="val">'+pred+'%</div><div class="lbl">Your prediction</div></div>':'')+
+    '<div class="answer-card"><div class="val">'+(computeRisk(myS,'DS1')*100).toFixed(1)+'%</div><div class="lbl">P(DS\u22651)<br>'+(STR_NAMES[myS]||myS)+'</div></div>';
+  const diff=pred!==null?(Math.abs(pred-pC*100)<10?' Your prediction was close!':' Off by '+Math.abs(pred-pC*100).toFixed(1)+' points.'):'';
+  document.getElementById('answerExpl').innerHTML=
+    'P(collapse | G1) = '+(pC*100).toFixed(1)+'%.'+diff;
+}
+
+// ── Level unlock ──────────────────────────────────────────────────────────────
+function unlockLevel(n){
+  const el=document.getElementById('level'+n); if(!el) return;
+  el.classList.remove('locked');
+  const num=el.querySelector('.lnum');
+  if(num){num.classList.remove('locked');num.classList.add('active');}
+  const badge=el.querySelector('.badge');
+  if(badge){badge.textContent='Active';badge.className='badge active';}
+  if(n===3) initLevel3();
+}
+
+// ── Restart ───────────────────────────────────────────────────────────────────
+function restartAll(){
+  if(!confirm('Reset all decisions and start over?')) return;
+  // Reset STATE
+  STATE.predLocked=false; STATE.prediction=null; STATE.myStruct=null;
+  STATE.level1={locked:false,models:{}};
+  STATE.level2={locked:false,pB:{B2:.4,B3:.6},tri:{a:2,c:5,b:14},hazard:null};
+  STATE.level3={locked:false,mode:'pooled',params:{}};
+  STATE.activeStruct='SR';
+  // Reset chosen models
+  COMBOS.forEach(c=>{CHOSEN_MODEL[c]=null; Object.keys(FIT_CACHE).forEach(k=>delete FIT_CACHE[k]);});
+  // Reset UI — opening
+  ['TS','SR','SN','PL'].forEach(k=>document.getElementById('ss'+k).classList.remove('active'));
+  document.getElementById('predRow').style.display='none';
+  document.getElementById('predInput').value='';
+  document.getElementById('predInput').style.display='';
+  const pb=document.querySelector('.pred-btn'); if(pb) pb.style.display='';
+  document.getElementById('predLocked').style.display='none';
+  // Level 1
+  document.getElementById('sum1').innerHTML=''; document.getElementById('sum1').classList.remove('show');
+  document.getElementById('lock1btn').disabled=false; document.getElementById('lock1btn').textContent='Lock in my 2 G1 models \u2192 Proceed to Level 2';
+  COMBOS.forEach(c=>{
+    const cid=c.replace('+','');
+    document.querySelectorAll('#card_'+cid+' .mbtn').forEach(b=>b.classList.remove('active'));
+    document.getElementById('stats_'+cid).innerHTML='<em style="color:#94a3b8">Select a model above to fit</em>';
+    document.getElementById('cmt_'+cid).textContent='';
+  });
+  // Level 2
+  document.getElementById('sum2').innerHTML=''; document.getElementById('sum2').classList.remove('show');
+  document.getElementById('lock2btn').disabled=false; document.getElementById('lock2btn').textContent='Lock in my hazard curve \u2192 Proceed to Level 3';
+  // Level 3
+  document.getElementById('sum3').innerHTML=''; document.getElementById('sum3').classList.remove('show');
+  document.getElementById('lock3btn').disabled=false; document.getElementById('lock3btn').textContent='Lock in my fragility model \u2192 Proceed to Level 4';
+  // Level 4 answer
+  const ab=document.getElementById('answerBox'); if(ab) ab.style.display='none';
+  // Re-lock levels 2-4
+  [2,3,4].forEach(n=>{
+    const el=document.getElementById('level'+n); if(!el) return;
+    el.classList.add('locked');
+    const num=el.querySelector('.lnum'); if(num){num.classList.remove('active');num.classList.add('locked');}
+    const badge=el.querySelector('.badge'); if(badge){badge.textContent='Locked';badge.className='badge locked';}
+  });
+  // Re-init Level 1
+  initLevel1();
+  // Scroll to top
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded',()=>{
+  initLevel1();
+  [2,3,4].forEach(n=>{
+    const el=document.getElementById('level'+n); if(!el) return;
+    el.classList.add('locked');
+  });
+});
+
+</script>
+</body>
+</html>
